@@ -11,7 +11,7 @@ logs:
 	docker compose logs -f backend
 
 migrate:
-	docker compose exec backend alembic upgrade head
+	docker compose run --rm backend alembic upgrade head
 
 makemigration:
 	docker compose exec backend alembic revision --autogenerate -m "$(m)"

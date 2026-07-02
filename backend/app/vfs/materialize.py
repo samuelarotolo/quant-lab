@@ -45,6 +45,20 @@ def _save_index(project_id, index: dict) -> None:
     _index_path(project_id).write_text(json.dumps(index))
 
 
+SANDBOX_UID = 1000  # the sandbox container user; the tree must be writable by it
+
+
+def _chown_tree(root: Path) -> None:
+    """Backend runs as root; hand the working tree to the sandbox user."""
+    import os
+
+    for p in [root, *root.rglob("*")]:
+        try:
+            os.chown(p, SANDBOX_UID, SANDBOX_UID)
+        except OSError:
+            pass
+
+
 def _is_denied(path: str) -> bool:
     parts = path.split("/")
     for deny in settings.reingest_denylist:
@@ -70,6 +84,7 @@ async def materialize(db: AsyncSession, project_id) -> None:
         for path in deletes:
             (root / path).unlink(missing_ok=True)
             index.pop(path, None)
+        _chown_tree(root)
         _save_index(project_id, index)
         return index
 
