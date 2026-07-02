@@ -1,0 +1,17 @@
+{
+	auto_https off
+}
+
+:3000 {
+	# Backend API — SSE-safe: flush immediately, no buffering.
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Everything else → Next.js
+	handle {
+		reverse_proxy frontend:3001
+	}
+}

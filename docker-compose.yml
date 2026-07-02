@@ -1,0 +1,95 @@
+name: quantlab
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quantlab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quantlab}
+      POSTGRES_DB: ${POSTGRES_DB:-quantlab}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quantlab}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-quantlab}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-quantlab-secret}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-quantlab}:${POSTGRES_PASSWORD:-quantlab}@postgres:5432/${POSTGRES_DB:-quantlab}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-quantlab}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-quantlab-secret}
+      S3_BUCKET: quantlab
+      SANDBOX_IMAGE: quantlab-sandbox:latest
+      SANDBOX_NETWORK: quantlab_sandbox_net
+      WORKSPACES_VOLUME: quantlab_workspaces
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      ALPACA_API_KEY: ${ALPACA_API_KEY:-}
+      ALPACA_API_SECRET: ${ALPACA_API_SECRET:-}
+      DATABENTO_API_KEY: ${DATABENTO_API_KEY:-}
+      POLYGON_API_KEY: ${POLYGON_API_KEY:-}
+      EDGAR_USER_AGENT: ${EDGAR_USER_AGENT:-quant-lab personal research your-email@example.com}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - workspaces:/workspaces
+    networks:
+      - default
+      - sandbox_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      NODE_ENV: production
+    depends_on:
+      - backend
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - backend
+      - frontend
+
+networks:
+  # Internal-only network: sandbox containers attach ONLY here, so their sole
+  # reachable host is the backend (which also sits on the default network).
+  sandbox_net:
+    internal: true
+
+volumes:
+  pgdata:
+  miniodata:
+  # Shared named volume: backend materializes project trees here; sandbox
+  # containers (launched as siblings via the host docker socket) mount the
+  # same volume. Never replace with a bind mount — sibling containers resolve
+  # bind paths against the HOST filesystem, not the backend container.
+  workspaces:
+    name: quantlab_workspaces

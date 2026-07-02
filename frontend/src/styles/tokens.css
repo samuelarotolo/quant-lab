@@ -1,0 +1,71 @@
+/* quant-lab design tokens — dark "terminal-luxe" research workstation */
+:root {
+  /* Surfaces (near-black, slightly cool) */
+  --surface-0: oklch(15% 0.01 255);
+  --surface-1: oklch(17.5% 0.012 255);
+  --surface-2: oklch(21% 0.014 255);
+  --surface-3: oklch(25% 0.016 255);
+  --surface-overlay: oklch(19% 0.014 255 / 0.92);
+
+  /* Borders — 1px low-contrast lines over shadows */
+  --border-subtle: oklch(26% 0.012 255);
+  --border: oklch(32% 0.014 255);
+  --border-strong: oklch(42% 0.016 255);
+
+  /* Text */
+  --text-primary: oklch(92% 0.006 140);
+  --text-secondary: oklch(72% 0.012 255);
+  --text-muted: oklch(54% 0.014 255);
+  --text-faint: oklch(42% 0.012 255);
+
+  /* Accent — electric terminal green */
+  --accent: oklch(83% 0.23 148);
+  --accent-bright: oklch(90% 0.24 148);
+  --accent-dim: oklch(62% 0.15 148);
+  --accent-surface: oklch(24% 0.05 148);
+  --accent-border: oklch(38% 0.09 148);
+
+  /* Semantic */
+  --danger: oklch(66% 0.21 25);
+  --danger-surface: oklch(23% 0.06 25);
+  --warn: oklch(80% 0.16 85);
+  --warn-surface: oklch(24% 0.05 85);
+  --info: oklch(74% 0.12 250);
+
+  /* Streams */
+  --stdout: oklch(86% 0.01 255);
+  --stderr: oklch(72% 0.17 25);
+
+  /* Type scale — dense, information-first */
+  --text-xs: 0.6875rem;
+  --text-sm: 0.78125rem;
+  --text-base: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-display: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
+
+  /* Spacing rhythm */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Radii — tight, technical */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 240ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Layout */
+  --topbar-height: 44px;
+  --focus-ring: 0 0 0 2px var(--surface-0), 0 0 0 4px var(--accent-dim);
+}
