@@ -94,7 +94,48 @@ async def _load_history(session_id: uuid.UUID) -> list[dict]:
                 .order_by(AgentMessage.seq)
             )
         ).scalars().all()
-    return [{"role": m.role, "content": m.content} for m in rows]
+    return _repair_tool_pairing([{"role": m.role, "content": m.content} for m in rows])
+
+
+def _repair_tool_pairing(messages: list[dict]) -> list[dict]:
+    """A cancelled/crashed turn can leave an assistant tool_use with no
+    tool_result in the next message — the API rejects that history forever.
+    Inject synthetic results for any unanswered tool_use so sessions survive
+    interruption."""
+    repaired: list[dict] = []
+    for i, msg in enumerate(messages):
+        repaired.append(msg)
+        if msg["role"] != "assistant" or not isinstance(msg["content"], list):
+            continue
+        tool_ids = [b["id"] for b in msg["content"] if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if not tool_ids:
+            continue
+        nxt = messages[i + 1] if i + 1 < len(messages) else None
+        answered: set[str] = set()
+        if nxt is not None and nxt["role"] == "user" and isinstance(nxt["content"], list):
+            answered = {
+                b.get("tool_use_id")
+                for b in nxt["content"]
+                if isinstance(b, dict) and b.get("type") == "tool_result"
+            }
+        missing = [tid for tid in tool_ids if tid not in answered]
+        if not missing:
+            continue
+        synthetic = [
+            {
+                "type": "tool_result",
+                "tool_use_id": tid,
+                "content": "interrupted — the turn was cancelled before this tool finished",
+                "is_error": True,
+            }
+            for tid in missing
+        ]
+        if nxt is not None and nxt["role"] == "user" and answered:
+            # Partial results exist: merge the missing ones into that message.
+            nxt["content"] = synthetic + list(nxt["content"])
+        else:
+            repaired.append({"role": "user", "content": synthetic})
+    return repaired
 
 
 def _with_cache_breakpoint(messages: list[dict]) -> list[dict]:
