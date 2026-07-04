@@ -18,7 +18,10 @@ RUN pip install --no-cache-dir \
     "duckdb==1.1.*" \
     "vectorbt==0.26.*" \
     "ta==0.11.*" \
-    "httpx==0.27.*"
+    "httpx==0.27.*" \
+    "nbformat==5.10.*" \
+    "nbclient==0.10.*" \
+    "ipykernel==6.29.*"
 
 COPY quantlab_client /opt/quantlab_client
 RUN pip install --no-cache-dir /opt/quantlab_client

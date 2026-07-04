@@ -1,18 +1,21 @@
 import uuid
 from datetime import UTC, datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -211,6 +214,35 @@ class ExecutionRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+EMBEDDING_DIMS = 1024
+
+
+class PineExample(Base):
+    """Curated Pine v6 example scripts for the agent's search_pine_examples
+    tool. embedding is NULL until a Voyage key is configured and the seed
+    script (re)embeds; the generated fts column powers the no-key fallback."""
+
+    __tablename__ = "pine_examples"
+    __table_args__ = (
+        Index("ix_pine_examples_fts", "fts", postgresql_using="gin"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(Text, unique=True)
+    tags: Mapped[list] = mapped_column(JSONB, default=list)
+    description: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list | None] = mapped_column(Vector(EMBEDDING_DIMS), nullable=True)
+    fts: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('english', title || ' ' || coalesce(description, '') || ' ' || body)",
+            persisted=True,
+        ),
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Dataset(Base):

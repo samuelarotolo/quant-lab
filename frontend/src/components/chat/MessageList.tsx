@@ -52,6 +52,15 @@ function renderBlock(
       </div>
     );
   }
+  if (block.type === "thinking") {
+    if (!block.thinking.trim()) return null;
+    return (
+      <details key={key} className={styles.thinkingDetails}>
+        <summary className={styles.thinkingSummary}>thinking</summary>
+        <div className={styles.thinkingText}>{block.thinking}</div>
+      </details>
+    );
+  }
   if (block.type === "tool_use") {
     return (
       <ToolCallCard

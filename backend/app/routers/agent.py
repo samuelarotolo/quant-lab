@@ -87,6 +87,7 @@ async def list_messages(session_id: uuid.UUID, db: AsyncSession = Depends(get_db
             "seq": m.seq,
             "role": m.role,
             "content": m.content,
+            "token_usage": m.token_usage,
             "created_at": m.created_at.isoformat(),
         }
         for m in rows

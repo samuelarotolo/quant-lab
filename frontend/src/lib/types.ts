@@ -60,9 +60,30 @@ export interface FileConflictDetail {
 
 export interface Snapshot {
   id: string;
-  label: string;
+  label: string | null;
   trigger: string;
+  file_count: number;
   created_at: string;
+}
+
+export type SnapshotDiffStatus = "added" | "removed" | "modified";
+
+export interface SnapshotDiffEntry {
+  path: string;
+  status: SnapshotDiffStatus;
+}
+
+export interface SnapshotDiff {
+  snapshot: Snapshot;
+  against: string;
+  entries: SnapshotDiffEntry[];
+}
+
+export interface SnapshotFileContent {
+  path: string;
+  binary: boolean;
+  size_bytes: number;
+  content: string | null;
 }
 
 /* ---------- Agent ---------- */
@@ -75,9 +96,21 @@ export interface AgentSession {
   created_at: string;
 }
 
+export interface TokenUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+}
+
 export interface TextBlock {
   type: "text";
   text: string;
+}
+
+export interface ThinkingBlock {
+  type: "thinking";
+  thinking: string;
 }
 
 export interface ToolUseBlock {
@@ -93,7 +126,7 @@ export interface ToolResultBlock {
   content: unknown;
 }
 
-export type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock;
+export type ContentBlock = TextBlock | ThinkingBlock | ToolUseBlock | ToolResultBlock;
 
 export type MessageRole = "user" | "assistant";
 
@@ -102,6 +135,7 @@ export interface AgentMessage {
   seq: number;
   role: MessageRole;
   content: ContentBlock[];
+  token_usage?: TokenUsage | null;
   created_at: string;
 }
 
@@ -111,6 +145,15 @@ export type TurnStartedEvent = Record<string, never>;
 
 export interface MessageDeltaEvent {
   text: string;
+}
+
+export interface ThinkingDeltaEvent {
+  text: string;
+}
+
+export interface TurnProgressEvent {
+  iteration: number;
+  max: number;
 }
 
 export interface ToolCallStartedEvent {
@@ -136,7 +179,31 @@ export interface FilesChangedEvent {
 }
 
 export interface TurnCompletedEvent {
-  usage?: Record<string, number>;
+  usage?: TokenUsage | null;
+}
+
+/* ---------- Notebooks ---------- */
+
+export interface NotebookOutput {
+  output_type: "stream" | "display_data" | "execute_result" | "error";
+  name?: string;
+  text?: string | string[];
+  data?: Record<string, string | string[] | object>;
+  ename?: string;
+  evalue?: string;
+  traceback?: string[];
+}
+
+export interface NotebookCell {
+  cell_type: "code" | "markdown" | "raw";
+  source: string | string[];
+  execution_count?: number | null;
+  outputs?: NotebookOutput[];
+}
+
+export interface NotebookDocument {
+  cells: NotebookCell[];
+  nbformat: number;
 }
 
 export interface TurnErrorEvent {

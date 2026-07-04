@@ -2,9 +2,11 @@ import { create } from "zustand";
 import type {
   AgentMessage,
   AgentSession,
+  TokenUsage,
   ToolCallCompletedEvent,
   ToolCallOutputDeltaEvent,
   ToolCallStartedEvent,
+  TurnProgressEvent,
 } from "@/lib/types";
 
 export type ToolCallStatus = "running" | "success" | "error" | "cancelled";
@@ -23,10 +25,13 @@ interface SessionState {
   activeSessionId: string | null;
   messages: AgentMessage[];
   streamingText: string;
+  streamingThinking: string;
   toolCalls: Record<string, ToolCallState>;
   toolCallOrder: string[];
   turnRunning: boolean;
   turnError: string | null;
+  progress: TurnProgressEvent | null;
+  lastTurnUsage: TokenUsage | null;
 
   setSessions: (sessions: AgentSession[]) => void;
   setActiveSession: (id: string | null) => void;
@@ -34,10 +39,12 @@ interface SessionState {
   appendLocalUserMessage: (text: string) => void;
   turnStarted: () => void;
   appendStreamText: (text: string) => void;
+  appendThinkingText: (text: string) => void;
+  setProgress: (event: TurnProgressEvent) => void;
   toolCallStarted: (event: ToolCallStartedEvent) => void;
   toolCallOutput: (event: ToolCallOutputDeltaEvent) => void;
   toolCallCompleted: (event: ToolCallCompletedEvent) => void;
-  turnCompleted: () => void;
+  turnCompleted: (usage?: TokenUsage | null) => void;
   turnErrored: (message: string) => void;
   clearTurnError: () => void;
   reset: () => void;
@@ -55,10 +62,13 @@ const initialState = {
   activeSessionId: null as string | null,
   messages: [] as AgentMessage[],
   streamingText: "",
+  streamingThinking: "",
   toolCalls: {} as Record<string, ToolCallState>,
   toolCallOrder: [] as string[],
   turnRunning: false,
   turnError: null as string | null,
+  progress: null as TurnProgressEvent | null,
+  lastTurnUsage: null as TokenUsage | null,
 };
 
 export const useSessionStore = create<SessionState>((set) => ({
@@ -71,10 +81,13 @@ export const useSessionStore = create<SessionState>((set) => ({
       activeSessionId: id,
       messages: [],
       streamingText: "",
+      streamingThinking: "",
       toolCalls: {},
       toolCallOrder: [],
       turnRunning: false,
       turnError: null,
+      progress: null,
+      lastTurnUsage: null,
     }),
 
   setMessages: (messages) => set({ messages }),
@@ -96,12 +109,28 @@ export const useSessionStore = create<SessionState>((set) => ({
     set({
       turnRunning: true,
       streamingText: "",
+      streamingThinking: "",
       toolCalls: {},
       toolCallOrder: [],
       turnError: null,
+      progress: null,
     }),
 
   appendStreamText: (text) => set((state) => ({ streamingText: state.streamingText + text })),
+
+  appendThinkingText: (text) =>
+    set((state) => ({ streamingThinking: state.streamingThinking + text })),
+
+  setProgress: (event) =>
+    set((state) => {
+      // A new model iteration starts: streamed text/thinking from the previous
+      // iteration is now represented by persisted tool cards; clear the
+      // thinking buffer so it doesn't read as one endless monologue.
+      if (state.progress && event.iteration > state.progress.iteration) {
+        return { progress: event, streamingThinking: "" };
+      }
+      return { progress: event };
+    }),
 
   toolCallStarted: (event) =>
     set((state) => ({
@@ -147,8 +176,16 @@ export const useSessionStore = create<SessionState>((set) => ({
       };
     }),
 
-  turnCompleted: () =>
-    set({ turnRunning: false, streamingText: "", toolCalls: {}, toolCallOrder: [] }),
+  turnCompleted: (usage) =>
+    set((state) => ({
+      turnRunning: false,
+      streamingText: "",
+      streamingThinking: "",
+      toolCalls: {},
+      toolCallOrder: [],
+      progress: null,
+      lastTurnUsage: usage ?? state.lastTurnUsage,
+    })),
 
   turnErrored: (message) => set({ turnRunning: false, turnError: message }),
 

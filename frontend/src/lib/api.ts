@@ -16,6 +16,8 @@ import type {
   FileVersionEntry,
   Project,
   Snapshot,
+  SnapshotDiff,
+  SnapshotFileContent,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -166,11 +168,32 @@ export const fetchFileVersions = (projectId: string, path: string): Promise<File
 export const fetchSnapshots = (projectId: string): Promise<Snapshot[]> =>
   request(`/api/projects/${projectId}/snapshots`);
 
-export const createSnapshot = (projectId: string, label: string): Promise<Snapshot[]> =>
+export const createSnapshot = (projectId: string, label: string): Promise<Snapshot> =>
   request(`/api/projects/${projectId}/snapshots`, { method: "POST", body: { label } });
 
-export const restoreSnapshot = (projectId: string, snapshotId: string): Promise<void> =>
+export const restoreSnapshot = (
+  projectId: string,
+  snapshotId: string,
+): Promise<{ restored: boolean; changed_paths: string[] }> =>
   request(`/api/projects/${projectId}/snapshots/${snapshotId}/restore`, { method: "POST" });
+
+export const fetchSnapshotDiff = (
+  projectId: string,
+  snapshotId: string,
+  against: string = "head",
+): Promise<SnapshotDiff> =>
+  request(
+    `/api/projects/${projectId}/snapshots/${snapshotId}/diff?against=${encodeURIComponent(against)}`,
+  );
+
+export const fetchSnapshotFile = (
+  projectId: string,
+  snapshotId: string,
+  path: string,
+): Promise<SnapshotFileContent> =>
+  request(
+    `/api/projects/${projectId}/snapshots/${snapshotId}/file?path=${encodeURIComponent(path)}`,
+  );
 
 /* ---------- Agent sessions ---------- */
 

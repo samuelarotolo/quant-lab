@@ -27,4 +27,13 @@ You are the coding agent inside quant-lab, a personal quantitative-trading resea
 
 ## Pine Script
 
-For TradingView Pine Script requests: write Pine v6, save as `.pine` files. Linting and the Pine example library arrive in a later phase — note that generated Pine is untested until the user loads it in TradingView.
+For TradingView Pine Script requests: write Pine v6, save as `.pine` files.
+
+- Before writing non-trivial Pine, call `search_pine_examples` to ground your code in a working v6 pattern from the curated library.
+- After **every** write/edit of a `.pine` file, call `lint_pine` and fix all reported errors before considering the task done. Address warnings or explain why you're leaving them (e.g. an intentional repainting request.security).
+- When the task involves Pine, a full Pine v6 reference is included in your instructions — follow it exactly; it overrides any v4/v5 habits.
+- The lint is static: clean output still isn't a TradingView compile. Tell the user the script is untested until loaded in the Pine editor.
+
+## Notebooks
+
+Jupyter notebooks (`.ipynb`) in the workspace can be executed in the sandbox with `run_python` and target `-m quantlab.nbrun notebook.ipynb` — it executes all cells in place and persists outputs (plots, tables) into the notebook file, which the user sees rendered in the UI. Start plotting notebooks with `%matplotlib inline` so figures embed as images (bare Agg only produces text reprs). Prefer plain scripts for iteration; use notebooks when the user asks for one or for presentable analysis.

@@ -8,6 +8,7 @@ import { AuthGuard } from "@/components/auth/AuthGuard";
 import { ChatPane } from "@/components/chat/ChatPane";
 import { EditorPane } from "@/components/editor/EditorPane";
 import { FileExplorer } from "@/components/files/FileExplorer";
+import { SnapshotsPanel } from "@/components/snapshots/SnapshotsPanel";
 import { RunTerminal } from "@/components/terminal/RunTerminal";
 import { fetchProject } from "@/lib/api";
 import { useFileStore } from "@/lib/stores/fileStore";
@@ -21,6 +22,7 @@ type WorkspaceProps = {
 
 function Workspace({ projectId }: WorkspaceProps) {
   const [projectName, setProjectName] = useState<string | null>(null);
+  const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const isTurnRunning = useSessionStore((state) => state.turnRunning);
   const isDrawerOpen = useRunStore((state) => state.isDrawerOpen);
   const setDrawerOpen = useRunStore((state) => state.setDrawerOpen);
@@ -64,6 +66,15 @@ function Workspace({ projectId }: WorkspaceProps) {
           <button
             type="button"
             className={styles.drawerToggle}
+            data-open={isSnapshotsOpen}
+            onClick={() => setIsSnapshotsOpen(true)}
+            aria-haspopup="dialog"
+          >
+            ⧗ snapshots
+          </button>
+          <button
+            type="button"
+            className={styles.drawerToggle}
             data-open={isDrawerOpen}
             onClick={() => setDrawerOpen(!isDrawerOpen)}
             aria-pressed={isDrawerOpen}
@@ -72,6 +83,10 @@ function Workspace({ projectId }: WorkspaceProps) {
           </button>
         </div>
       </header>
+
+      {isSnapshotsOpen && (
+        <SnapshotsPanel projectId={projectId} onClose={() => setIsSnapshotsOpen(false)} />
+      )}
 
       <div className={styles.panels}>
         <Group orientation="horizontal" className={styles.groupFill}>

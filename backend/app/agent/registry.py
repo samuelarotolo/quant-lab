@@ -74,6 +74,6 @@ def load_tools() -> None:
     global _loaded
     if _loaded:
         return
-    from app.agent.tools import fs, market_data, run  # noqa: F401
+    from app.agent.tools import fs, market_data, pine, run  # noqa: F401
 
     _loaded = True

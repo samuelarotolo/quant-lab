@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { cancelExecution, executionEventsUrl, startExecution } from "@/lib/api";
-import { subscribe, type SSESubscription } from "@/lib/sse";
+import { cancelExecution } from "@/lib/api";
+import { runInSandbox } from "@/lib/runExecution";
+import { type SSESubscription } from "@/lib/sse";
 import { useRunStore } from "@/lib/stores/runStore";
-import type { ExecutionKind, RunCompletedEvent, RunOutputDeltaEvent } from "@/lib/types";
+import type { ExecutionKind } from "@/lib/types";
 import "@xterm/xterm/css/xterm.css";
 import styles from "./terminal.module.css";
 
@@ -125,22 +126,7 @@ export function RunTerminal({ projectId }: Props) {
     const trimmed = command.trim();
     if (!trimmed || activeRunId) return;
     try {
-      const { id } = await startExecution(projectId, trimmed, kind);
-      useRunStore.getState().startRun(id);
-      runSubRef.current = subscribe(executionEventsUrl(id), {
-        "run.output.delta": (data) => {
-          const event = data as RunOutputDeltaEvent;
-          const chunk =
-            event.stream === "stderr" ? `\x1b[38;5;203m${event.chunk}\x1b[0m` : event.chunk;
-          useRunStore.getState().write(chunk);
-        },
-        "run.completed": (data) => {
-          const event = data as RunCompletedEvent;
-          useRunStore.getState().finishRun(event.exit_code, event.status);
-          runSubRef.current?.unsubscribe();
-          runSubRef.current = null;
-        },
-      });
+      runSubRef.current = await runInSandbox(projectId, trimmed, kind);
       setCommand("");
     } catch {
       useRunStore.getState().write("\r\n\x1b[38;5;203m[failed to start run]\x1b[0m\r\n");

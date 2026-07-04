@@ -1,0 +1,208 @@
+[
+  {
+    "title": "EMA/SMA Crossover Strategy with Commission and Slippage",
+    "tags": [
+      "strategy",
+      "moving-average",
+      "crossover",
+      "ema",
+      "sma",
+      "commission",
+      "slippage",
+      "trend-following"
+    ],
+    "description": "Classic fast-EMA over slow-SMA crossover strategy showing strategy() declaration with commission_type, commission_value and slippage, plus strategy.entry and strategy.close driven by ta.crossover/ta.crossunder signals.",
+    "body": "//@version=6\nstrategy(\"EMA/SMA Crossover\", overlay=true,\n     initial_capital=10000,\n     default_qty_type=strategy.percent_of_equity,\n     default_qty_value=100,\n     commission_type=strategy.commission.percent,\n     commission_value=0.05,\n     slippage=2)\n\n// ---- Inputs ----\nfastLen  = input.int(20, \"Fast EMA Length\", minval=1, group=\"Moving Averages\")\nslowLen  = input.int(50, \"Slow SMA Length\", minval=2, group=\"Moving Averages\")\nlongOnly = input.bool(true, \"Long Only\", group=\"Trade Settings\")\n\n// ---- Signals ----\nfastMa = ta.ema(close, fastLen)\nslowMa = ta.sma(close, slowLen)\n\nlongSignal  = ta.crossover(fastMa, slowMa)\nexitSignal  = ta.crossunder(fastMa, slowMa)\n\n// ---- Orders ----\nif longSignal\n    strategy.entry(\"Long\", strategy.long)\nif exitSignal\n    strategy.close(\"Long\", comment=\"MA cross down\")\nif exitSignal and not longOnly\n    strategy.entry(\"Short\", strategy.short)\nif longSignal and not longOnly\n    strategy.close(\"Short\", comment=\"MA cross up\")\n\n// ---- Plots (global scope only) ----\nplot(fastMa, \"Fast EMA\", color=color.orange, linewidth=2)\nplot(slowMa, \"Slow SMA\", color=color.blue, linewidth=2)\nplotshape(longSignal, \"Long Entry\", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small)\nplotshape(exitSignal, \"Long Exit\", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)\n"
+  },
+  {
+    "title": "RSI Mean-Reversion Strategy with Stop-Loss and Take-Profit",
+    "tags": [
+      "strategy",
+      "rsi",
+      "mean-reversion",
+      "stop-loss",
+      "take-profit",
+      "strategy.exit",
+      "risk-management"
+    ],
+    "description": "Mean-reversion strategy that buys when RSI crosses back above the oversold level and manages the trade with strategy.exit using percentage-based stop-loss and take-profit computed from strategy.position_avg_price.",
+    "body": "//@version=6\nstrategy(\"RSI Mean Reversion\", overlay=true,\n     initial_capital=10000,\n     default_qty_type=strategy.percent_of_equity,\n     default_qty_value=50,\n     commission_type=strategy.commission.percent,\n     commission_value=0.05,\n     slippage=2)\n\n// ---- Inputs ----\nrsiLen   = input.int(14, \"RSI Length\", minval=2, group=\"RSI\")\noversold = input.float(30.0, \"Oversold Level\", minval=5, maxval=50, group=\"RSI\")\nstopPct  = input.float(2.0, \"Stop-Loss %\", minval=0.1, step=0.1, group=\"Risk\")\ntpPct    = input.float(4.0, \"Take-Profit %\", minval=0.1, step=0.1, group=\"Risk\")\ntrendLen = input.int(200, \"Trend SMA Filter\", minval=10, group=\"Filter\")\n\n// ---- Logic ----\nrsiVal   = ta.rsi(close, rsiLen)\ntrendSma = ta.sma(close, trendLen)\n\n// Buy the dip only while price holds above the long-term trend filter\nentrySignal = ta.crossover(rsiVal, oversold) and close > trendSma\n\nif entrySignal and strategy.position_size == 0\n    strategy.entry(\"Long\", strategy.long)\n\n// Bracket exit: fixed % stop and % target from average entry price\nif strategy.position_size > 0\n    stopPrice  = strategy.position_avg_price * (1 - stopPct / 100)\n    limitPrice = strategy.position_avg_price * (1 + tpPct / 100)\n    strategy.exit(\"Bracket\", from_entry=\"Long\", stop=stopPrice, limit=limitPrice)\n\n// ---- Plots ----\nplot(trendSma, \"Trend SMA\", color=color.gray)\nplotshape(entrySignal, \"RSI Buy\", style=shape.labelup, location=location.belowbar, color=color.green, text=\"RSI\", textcolor=color.white, size=size.tiny)\n"
+  },
+  {
+    "title": "ATR-Based Trailing Stop Exit (trail_points / trail_offset)",
+    "tags": [
+      "strategy",
+      "atr",
+      "trailing-stop",
+      "strategy.exit",
+      "trail_points",
+      "trail_offset",
+      "volatility"
+    ],
+    "description": "Trend entry with a volatility-adaptive trailing stop: converts ATR distances into ticks with syminfo.mintick and feeds them to strategy.exit trail_points (activation) and trail_offset (trail distance).",
+    "body": "//@version=6\nstrategy(\"ATR Trailing Stop\", overlay=true,\n     initial_capital=10000,\n     default_qty_type=strategy.percent_of_equity,\n     default_qty_value=100,\n     commission_type=strategy.commission.percent,\n     commission_value=0.05,\n     slippage=2)\n\n// ---- Inputs ----\nemaLen        = input.int(50, \"Entry EMA Length\", minval=1, group=\"Entry\")\natrLen        = input.int(14, \"ATR Length\", minval=1, group=\"Trailing Stop\")\nactivationMult = input.float(1.0, \"Activation (ATR mult)\", minval=0.1, step=0.1, group=\"Trailing Stop\")\ntrailMult      = input.float(2.5, \"Trail Distance (ATR mult)\", minval=0.1, step=0.1, group=\"Trailing Stop\")\n\n// ---- Logic ----\nema    = ta.ema(close, emaLen)\natrVal = ta.atr(atrLen)\n\nlongSignal = ta.crossover(close, ema)\n\nif longSignal and strategy.position_size == 0\n    strategy.entry(\"Long\", strategy.long)\n\n// trail_points: profit (in ticks) required before the trail activates\n// trail_offset: distance (in ticks) the stop trails behind the peak price\nactivationTicks = atrVal * activationMult / syminfo.mintick\ntrailTicks      = atrVal * trailMult / syminfo.mintick\n\nif strategy.position_size > 0\n    strategy.exit(\"Trail\", from_entry=\"Long\", trail_points=activationTicks, trail_offset=trailTicks)\n\n// ---- Plots ----\nplot(ema, \"Entry EMA\", color=color.blue, linewidth=2)\nplot(strategy.position_size > 0 ? close - atrVal * trailMult : na, \"Approx Trail Level\", color=color.red, style=plot.style_linebr)\n"
+  },
+  {
+    "title": "Multi-Timeframe Analysis with Non-Repainting request.security",
+    "tags": [
+      "indicator",
+      "multi-timeframe",
+      "mtf",
+      "request.security",
+      "non-repainting",
+      "lookahead",
+      "higher-timeframe"
+    ],
+    "description": "Demonstrates the standard non-repainting multi-timeframe idiom: request.security with the expression offset by [1] combined with lookahead=barmerge.lookahead_on to fetch confirmed higher-timeframe values without repainting.",
+    "body": "//@version=6\nindicator(\"MTF Trend (Non-Repainting)\", overlay=true)\n\n// ---- Inputs ----\nhtf     = input.timeframe(\"D\", \"Higher Timeframe\", group=\"MTF\")\nemaLen  = input.int(50, \"HTF EMA Length\", minval=1, group=\"MTF\")\nshowBg  = input.bool(true, \"Color Background by HTF Trend\", group=\"Display\")\n\n// ---- Non-repainting HTF series ----\n// Idiom: index the expression back one bar ([1]) AND use lookahead_on.\n// The [1] makes the value refer to the last CLOSED HTF bar; lookahead_on\n// shifts it forward so it is available immediately, without repainting.\nhtfClose = request.security(syminfo.tickerid, htf, close[1], lookahead=barmerge.lookahead_on)\nhtfEma   = request.security(syminfo.tickerid, htf, ta.ema(close, emaLen)[1], lookahead=barmerge.lookahead_on)\nhtfHigh  = request.security(syminfo.tickerid, htf, high[1], lookahead=barmerge.lookahead_on)\nhtfLow   = request.security(syminfo.tickerid, htf, low[1], lookahead=barmerge.lookahead_on)\n\nhtfBullish = htfClose > htfEma\ntrendFlip  = htfBullish != htfBullish[1]\n\n// ---- Plots ----\nplot(htfEma, \"HTF EMA\", color=htfBullish ? color.green : color.red, linewidth=2)\nplot(htfHigh, \"Prev HTF High\", color=color.new(color.gray, 40), style=plot.style_stepline)\nplot(htfLow, \"Prev HTF Low\", color=color.new(color.gray, 40), style=plot.style_stepline)\nbgcolor(showBg ? (htfBullish ? color.new(color.green, 92) : color.new(color.red, 92)) : na, title=\"HTF Trend Background\")\nplotshape(trendFlip and htfBullish, \"Turned Bullish\", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small)\nplotshape(trendFlip and not htfBullish, \"Turned Bearish\", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)\n"
+  },
+  {
+    "title": "Session-Anchored VWAP with Standard Deviation Bands",
+    "tags": [
+      "indicator",
+      "vwap",
+      "session",
+      "anchored",
+      "time",
+      "intraday",
+      "volume",
+      "bands"
+    ],
+    "description": "Builds a session-anchored VWAP by detecting the trading session with time() and a session input, resetting cumulative price-volume sums at each session start, and plotting standard-deviation bands around the anchor.",
+    "body": "//@version=6\nindicator(\"Session-Anchored VWAP\", overlay=true)\n\n// ---- Inputs ----\nsessionSpec = input.session(\"0930-1600\", \"Session\", group=\"Session\")\ntz          = input.string(\"America/New_York\", \"Timezone\", group=\"Session\")\nshowBands   = input.bool(true, \"Show StdDev Bands\", group=\"Display\")\nbandMult    = input.float(1.5, \"Band Multiplier\", minval=0.1, step=0.25, group=\"Display\")\n\n// ---- Session detection via time() ----\ninSession  = not na(time(timeframe.period, sessionSpec, tz))\nnewSession = inSession and not inSession[1]\n\n// ---- Cumulative sums, reset at each session start ----\nvar float cumPV  = na\nvar float cumVol = na\nvar float cumPV2 = na\nif newSession\n    cumPV  := 0.0\n    cumVol := 0.0\n    cumPV2 := 0.0\nif inSession\n    src = hlc3\n    cumPV  += src * volume\n    cumVol += volume\n    cumPV2 += src * src * volume\n\nvwapVal  = inSession and cumVol > 0 ? cumPV / cumVol : na\nvariance = inSession and cumVol > 0 ? math.max(cumPV2 / cumVol - vwapVal * vwapVal, 0.0) : na\nsd       = math.sqrt(variance)\n\n// ---- Plots ----\nplot(vwapVal, \"Session VWAP\", color=color.orange, linewidth=2, style=plot.style_linebr)\nupperBand = plot(showBands ? vwapVal + bandMult * sd : na, \"Upper Band\", color=color.new(color.orange, 55), style=plot.style_linebr)\nlowerBand = plot(showBands ? vwapVal - bandMult * sd : na, \"Lower Band\", color=color.new(color.orange, 55), style=plot.style_linebr)\nfill(upperBand, lowerBand, color=color.new(color.orange, 93), title=\"VWAP Band Fill\")\nbgcolor(newSession ? color.new(color.blue, 85) : na, title=\"Session Open\")\n"
+  },
+  {
+    "title": "Pivot Support/Resistance Levels with line.new and label.new",
+    "tags": [
+      "indicator",
+      "pivot",
+      "support",
+      "resistance",
+      "line.new",
+      "label.new",
+      "drawing",
+      "levels"
+    ],
+    "description": "Detects swing highs and lows with ta.pivothigh/ta.pivotlow and draws horizontal support/resistance rays using line.new plus price labels via label.new, keeping only the most recent drawings.",
+    "body": "//@version=6\nindicator(\"Pivot S/R Levels\", overlay=true, max_lines_count=100, max_labels_count=100)\n\n// ---- Inputs ----\nleftBars   = input.int(10, \"Pivot Left Bars\", minval=1, group=\"Pivots\")\nrightBars  = input.int(10, \"Pivot Right Bars\", minval=1, group=\"Pivots\")\nextendBars = input.int(60, \"Line Extension (bars)\", minval=5, group=\"Display\")\nmaxLevels  = input.int(8, \"Max Levels Kept\", minval=1, maxval=40, group=\"Display\")\n\nvar array<line> srLines = array.new<line>()\n\n// Helper: cap the number of stored drawings\ncapLines() =>\n    if array.size(srLines) > maxLevels\n        line.delete(array.shift(srLines))\n\n// ---- Pivot detection (confirmed rightBars later) ----\nph = ta.pivothigh(high, leftBars, rightBars)\npl = ta.pivotlow(low, leftBars, rightBars)\n\nif not na(ph)\n    ln = line.new(bar_index - rightBars, ph, bar_index + extendBars, ph, color=color.red, style=line.style_dashed, width=1)\n    array.push(srLines, ln)\n    label.new(bar_index - rightBars, ph, \"R \" + str.tostring(ph, format.mintick), style=label.style_label_down, color=color.new(color.red, 70), textcolor=color.white, size=size.small)\n    capLines()\n\nif not na(pl)\n    ln = line.new(bar_index - rightBars, pl, bar_index + extendBars, pl, color=color.green, style=line.style_dashed, width=1)\n    array.push(srLines, ln)\n    label.new(bar_index - rightBars, pl, \"S \" + str.tostring(pl, format.mintick), style=label.style_label_up, color=color.new(color.green, 70), textcolor=color.white, size=size.small)\n    capLines()\n\n// ---- Marker plots (global scope) ----\nplotshape(not na(ph), \"Pivot High\", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.tiny, offset=-10)\nplotshape(not na(pl), \"Pivot Low\", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.tiny, offset=-10)\n"
+  },
+  {
+    "title": "Bollinger Band Squeeze Indicator with fill() and bgcolor()",
+    "tags": [
+      "indicator",
+      "bollinger-bands",
+      "squeeze",
+      "keltner",
+      "volatility",
+      "fill",
+      "bgcolor",
+      "breakout"
+    ],
+    "description": "Bollinger Band squeeze detector that flags low-volatility compression when the Bollinger Bands sit inside the Keltner Channel, highlighting the squeeze with fill() between band plots and bgcolor() shading plus release markers.",
+    "body": "//@version=6\nindicator(\"BB Squeeze\", overlay=true)\n\n// ---- Inputs ----\nbbLen  = input.int(20, \"BB Length\", minval=2, group=\"Bollinger Bands\")\nbbMult = input.float(2.0, \"BB StdDev Mult\", minval=0.5, step=0.25, group=\"Bollinger Bands\")\nkcLen  = input.int(20, \"KC Length\", minval=2, group=\"Keltner Channel\")\nkcMult = input.float(1.5, \"KC ATR Mult\", minval=0.5, step=0.25, group=\"Keltner Channel\")\n\n// ---- Bollinger Bands ----\nbasis   = ta.sma(close, bbLen)\ndev     = bbMult * ta.stdev(close, bbLen)\nbbUpper = basis + dev\nbbLower = basis - dev\n\n// ---- Keltner Channel ----\nkcBasis = ta.ema(close, kcLen)\nkcRange = kcMult * ta.atr(kcLen)\nkcUpper = kcBasis + kcRange\nkcLower = kcBasis - kcRange\n\n// Squeeze on: BB fully inside KC (volatility compression)\nsqueezeOn      = bbUpper < kcUpper and bbLower > kcLower\nsqueezeRelease = squeezeOn[1] and not squeezeOn\n\n// ---- Plots ----\npBasis = plot(basis, \"BB Basis\", color=color.gray)\npUpper = plot(bbUpper, \"BB Upper\", color=color.new(color.blue, 30))\npLower = plot(bbLower, \"BB Lower\", color=color.new(color.blue, 30))\n\n// Fill turns orange while the squeeze is active\nfill(pUpper, pLower, color=squeezeOn ? color.new(color.orange, 80) : color.new(color.blue, 92), title=\"Band Fill\")\nbgcolor(squeezeOn ? color.new(color.orange, 88) : na, title=\"Squeeze Background\")\n\nplotshape(squeezeRelease and close > basis, \"Bullish Release\", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small)\nplotshape(squeezeRelease and close <= basis, \"Bearish Release\", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)\n"
+  },
+  {
+    "title": "Higher-Timeframe Trend Filter with Lower-Timeframe Entry Strategy",
+    "tags": [
+      "strategy",
+      "multi-timeframe",
+      "trend-filter",
+      "request.security",
+      "ema",
+      "trend-following",
+      "entry-filter"
+    ],
+    "description": "Trend-following strategy that only takes lower-timeframe EMA-cross entries when price is above a non-repainting higher-timeframe EMA fetched with request.security, the [1] offset and lookahead_on.",
+    "body": "//@version=6\nstrategy(\"HTF Trend + LTF Entry\", overlay=true,\n     initial_capital=10000,\n     default_qty_type=strategy.percent_of_equity,\n     default_qty_value=100,\n     commission_type=strategy.commission.percent,\n     commission_value=0.05,\n     slippage=2)\n\n// ---- Inputs ----\nhtf       = input.timeframe(\"240\", \"Trend Timeframe\", group=\"Higher-Timeframe Filter\")\nhtfEmaLen = input.int(50, \"HTF EMA Length\", minval=1, group=\"Higher-Timeframe Filter\")\nfastLen   = input.int(9, \"LTF Fast EMA\", minval=1, group=\"Lower-Timeframe Entry\")\nslowLen   = input.int(21, \"LTF Slow EMA\", minval=2, group=\"Lower-Timeframe Entry\")\n\n// ---- HTF trend filter (non-repainting: [1] + lookahead_on) ----\nhtfEma = request.security(syminfo.tickerid, htf, ta.ema(close, htfEmaLen)[1], lookahead=barmerge.lookahead_on)\nhtfUptrend = close > htfEma\n\n// ---- LTF entry ----\nfastEma = ta.ema(close, fastLen)\nslowEma = ta.ema(close, slowLen)\n\nlongEntry = ta.crossover(fastEma, slowEma) and htfUptrend\nlongExit  = ta.crossunder(fastEma, slowEma) or not htfUptrend\n\nif longEntry and strategy.position_size == 0\n    strategy.entry(\"Long\", strategy.long)\nif longExit and strategy.position_size > 0\n    strategy.close(\"Long\", comment=\"LTF cross down / HTF filter off\")\n\n// ---- Plots ----\nplot(fastEma, \"Fast EMA\", color=color.aqua)\nplot(slowEma, \"Slow EMA\", color=color.purple)\nplot(htfEma, \"HTF Trend EMA\", color=htfUptrend ? color.green : color.red, linewidth=2)\nbgcolor(htfUptrend ? color.new(color.green, 94) : color.new(color.red, 94), title=\"HTF Trend\")\n"
+  },
+  {
+    "title": "Array-Based Rolling Return Statistics (Percentile and Median)",
+    "tags": [
+      "indicator",
+      "array",
+      "statistics",
+      "percentile",
+      "median",
+      "returns",
+      "rolling-window",
+      "array.push",
+      "array.shift"
+    ],
+    "description": "Maintains a fixed-size rolling window of bar returns using array.push/array.shift and computes median, mean, standard deviation and upper/lower percentiles with array.median and array.percentile_linear_interpolation.",
+    "body": "//@version=6\nindicator(\"Rolling Return Statistics\", overlay=false)\n\n// ---- Inputs ----\nlookback = input.int(100, \"Rolling Window (bars)\", minval=10, group=\"Statistics\")\npctRank  = input.float(90.0, \"Upper Percentile\", minval=51, maxval=99, group=\"Statistics\")\nminObs   = input.int(20, \"Min Observations\", minval=5, group=\"Statistics\")\n\n// ---- Rolling window of % returns ----\nvar array<float> returns = array.new<float>()\n\nret = close[1] != 0 ? (close - close[1]) / close[1] * 100 : na\n\nif not na(ret)\n    array.push(returns, ret)\n    // Keep window at fixed size: drop the oldest observation\n    if array.size(returns) > lookback\n        array.shift(returns)\n\n// ---- Statistics over the window ----\nhasData   = array.size(returns) >= minObs\nmedianRet = hasData ? array.median(returns) : na\nmeanRet   = hasData ? array.avg(returns) : na\nsdRet     = hasData ? array.stdev(returns) : na\nupperPct  = hasData ? array.percentile_linear_interpolation(returns, pctRank) : na\nlowerPct  = hasData ? array.percentile_linear_interpolation(returns, 100 - pctRank) : na\n\nisExtremeUp   = hasData and ret > upperPct\nisExtremeDown = hasData and ret < lowerPct\n\n// ---- Plots ----\nplot(ret, \"Bar Return %\", color=isExtremeUp ? color.green : isExtremeDown ? color.red : color.gray, style=plot.style_columns)\nplot(medianRet, \"Median\", color=color.blue, linewidth=2)\nplot(upperPct, \"Upper Percentile\", color=color.new(color.green, 40))\nplot(lowerPct, \"Lower Percentile\", color=color.new(color.red, 40))\nplot(meanRet + 2 * sdRet, \"+2 SD\", color=color.new(color.gray, 60), style=plot.style_circles)\nhline(0, \"Zero\", color=color.new(color.gray, 50))\n"
+  },
+  {
+    "title": "Custom Functions and Method Syntax (single-line, multi-line, method)",
+    "tags": [
+      "indicator",
+      "function",
+      "user-defined-function",
+      "method",
+      "tuple",
+      "arrow-syntax",
+      "reusable-code"
+    ],
+    "description": "Shows Pine v6 user-defined functions: a single-line => function, a multi-line function returning a tuple, and the method keyword extending a built-in array<float> type, called with dot notation.",
+    "body": "//@version=6\nindicator(\"Custom Function Toolkit\", overlay=true)\n\n// ---- Inputs ----\nlen      = input.int(20, \"Length\", minval=2, group=\"Settings\")\nbandMult = input.float(2.0, \"Band Multiplier\", minval=0.5, step=0.25, group=\"Settings\")\n\n// ---- Single-line function ----\npctChange(src, lb) => (src - src[lb]) / src[lb] * 100\n\n// ---- Multi-line function returning a tuple ----\nbands(src, length, mult) =>\n    basis = ta.sma(src, length)\n    dev   = mult * ta.stdev(src, length)\n    [basis, basis + dev, basis - dev]\n\n// ---- Method on a built-in type: called as arr.clampedAvg(lo, hi) ----\nmethod clampedAvg(array<float> this, float lo, float hi) =>\n    sum = 0.0\n    for v in this\n        sum += math.min(math.max(v, lo), hi)\n    array.size(this) > 0 ? sum / array.size(this) : na\n\n// ---- Usage ----\n[mid, up, dn] = bands(close, len, bandMult)\nchg = pctChange(close, len)\n\nvar array<float> recent = array.new<float>()\narray.push(recent, close)\nif array.size(recent) > len\n    array.shift(recent)\n\n// Winsorized mean of recent closes, clamped inside the bands\nwinsorizedMean = recent.clampedAvg(dn, up)\n\n// ---- Plots ----\nplot(mid, \"Basis\", color=color.gray)\nplot(up, \"Upper\", color=color.new(color.blue, 40))\nplot(dn, \"Lower\", color=color.new(color.blue, 40))\nplot(winsorizedMean, \"Winsorized Mean\", color=color.orange, linewidth=2)\nplotchar(chg, \"% Change\", \"\", location.top, size=size.tiny)\n"
+  },
+  {
+    "title": "Alerts: alertcondition and Dynamic alert() Messages with str.format",
+    "tags": [
+      "indicator",
+      "alerts",
+      "alertcondition",
+      "alert",
+      "str.format",
+      "notification",
+      "rsi",
+      "dynamic-message"
+    ],
+    "description": "Alerting patterns side by side: static alertcondition() entries (const string messages) for the alert dialog, and runtime alert() calls with dynamic str.format messages including ticker, RSI value and price, throttled with alert.freq_once_per_bar.",
+    "body": "//@version=6\nindicator(\"RSI Alert Engine\", overlay=false)\n\n// ---- Inputs ----\nrsiLen     = input.int(14, \"RSI Length\", minval=2, group=\"RSI\")\noverbought = input.float(70.0, \"Overbought\", minval=50, maxval=95, group=\"RSI\")\noversold   = input.float(30.0, \"Oversold\", minval=5, maxval=50, group=\"RSI\")\n\n// ---- Signals ----\nrsiVal  = ta.rsi(close, rsiLen)\ncrossUp = ta.crossover(rsiVal, oversold)\ncrossDn = ta.crossunder(rsiVal, overbought)\n\n// ---- Static alertconditions (message must be a const string) ----\nalertcondition(crossUp, title=\"RSI Exits Oversold\", message=\"RSI crossed above the oversold level\")\nalertcondition(crossDn, title=\"RSI Exits Overbought\", message=\"RSI crossed below the overbought level\")\n\n// ---- Dynamic alert() with str.format (runtime values allowed) ----\nif crossUp\n    msg = str.format(\"{0} {1}: RSI {2,number,#.##} crossed above {3,number,#.#} | price {4,number,#.####}\",\n         syminfo.ticker, timeframe.period, rsiVal, oversold, close)\n    alert(msg, alert.freq_once_per_bar)\nif crossDn\n    msg = str.format(\"{0} {1}: RSI {2,number,#.##} crossed below {3,number,#.#} | price {4,number,#.####}\",\n         syminfo.ticker, timeframe.period, rsiVal, overbought, close)\n    alert(msg, alert.freq_once_per_bar)\n\n// ---- Plots ----\nplot(rsiVal, \"RSI\", color=color.purple, linewidth=2)\nobLine = hline(overbought, \"Overbought\", color=color.new(color.red, 50))\nosLine = hline(oversold, \"Oversold\", color=color.new(color.green, 50))\nfill(obLine, osLine, color=color.new(color.purple, 94), title=\"RSI Zone\")\nplotshape(crossUp, \"Alert Up\", style=shape.circle, location=location.bottom, color=color.green, size=size.tiny)\nplotshape(crossDn, \"Alert Down\", style=shape.circle, location=location.top, color=color.red, size=size.tiny)\n"
+  },
+  {
+    "title": "Table-Based Live Stats Dashboard (table.new / table.cell)",
+    "tags": [
+      "indicator",
+      "table",
+      "dashboard",
+      "table.new",
+      "table.cell",
+      "statistics",
+      "barstate.islast",
+      "display"
+    ],
+    "description": "On-chart dashboard built with a persistent var table via table.new, populated with table.cell only on barstate.islast, showing live metrics such as trend state, RSI, ATR, daily change and relative volume.",
+    "body": "//@version=6\nindicator(\"Stats Dashboard\", overlay=true)\n\n// ---- Inputs ----\nrsiLen  = input.int(14, \"RSI Length\", minval=2, group=\"Metrics\")\natrLen  = input.int(14, \"ATR Length\", minval=1, group=\"Metrics\")\nmaLen   = input.int(50, \"Trend MA Length\", minval=1, group=\"Metrics\")\nvolLen  = input.int(20, \"Volume Average Length\", minval=1, group=\"Metrics\")\n\n// ---- Metrics (computed every bar, displayed on the last bar) ----\nrsiVal  = ta.rsi(close, rsiLen)\natrVal  = ta.atr(atrLen)\ntrendMa = ta.sma(close, maLen)\navgVol  = ta.sma(volume, volLen)\n\nisUptrend = close > trendMa\ndayChgPct = close[1] != 0 ? (close - close[1]) / close[1] * 100 : na\nrelVolume = avgVol > 0 ? volume / avgVol : na\n\n// Functions must be declared at global scope\nvalColor(bool bull) => bull ? color.lime : color.red\n\n// ---- Dashboard table (created once, updated on last bar) ----\nvar table dash = table.new(position.top_right, 2, 6, bgcolor=color.new(color.black, 15), border_width=1, border_color=color.new(color.gray, 60))\n\nif barstate.islast\n    headerBg = color.new(color.blue, 30)\n    table.cell(dash, 0, 0, \"Metric\", text_color=color.white, bgcolor=headerBg)\n    table.cell(dash, 1, 0, \"Value\", text_color=color.white, bgcolor=headerBg)\n    table.cell(dash, 0, 1, \"Trend\", text_color=color.silver)\n    table.cell(dash, 1, 1, isUptrend ? \"UP\" : \"DOWN\", text_color=valColor(isUptrend))\n    table.cell(dash, 0, 2, \"RSI(\" + str.tostring(rsiLen) + \")\", text_color=color.silver)\n    table.cell(dash, 1, 2, str.tostring(rsiVal, \"#.##\"), text_color=rsiVal > 70 or rsiVal < 30 ? color.orange : color.white)\n    table.cell(dash, 0, 3, \"ATR\", text_color=color.silver)\n    table.cell(dash, 1, 3, str.tostring(atrVal, format.mintick), text_color=color.white)\n    table.cell(dash, 0, 4, \"Bar Chg %\", text_color=color.silver)\n    table.cell(dash, 1, 4, str.tostring(dayChgPct, \"#.##\") + \"%\", text_color=valColor(dayChgPct >= 0))\n    table.cell(dash, 0, 5, \"Rel Volume\", text_color=color.silver)\n    table.cell(dash, 1, 5, str.tostring(relVolume, \"#.##\") + \"x\", text_color=relVolume > 1.5 ? color.yellow : color.white)\n\n// ---- Plot ----\nplot(trendMa, \"Trend MA\", color=isUptrend ? color.green : color.red, linewidth=2)\n"
+  },
+  {
+    "title": "Risk-Percent Position Sizing with ATR Stop Distance",
+    "tags": [
+      "strategy",
+      "position-sizing",
+      "risk-management",
+      "atr",
+      "strategy.equity",
+      "stop-loss",
+      "qty",
+      "fixed-fractional"
+    ],
+    "description": "Fixed-fractional position sizing: risks a set percentage of strategy.equity per trade by dividing the risk capital by an ATR-multiple stop distance to derive the order qty, then places the matching stop with strategy.exit.",
+    "body": "//@version=6\nstrategy(\"ATR Risk-Percent Sizing\", overlay=true,\n     initial_capital=25000,\n     commission_type=strategy.commission.percent,\n     commission_value=0.05,\n     slippage=2)\n\n// ---- Inputs ----\nriskPct  = input.float(1.0, \"Risk % of Equity per Trade\", minval=0.1, maxval=5.0, step=0.1, group=\"Risk\")\natrLen   = input.int(14, \"ATR Length\", minval=1, group=\"Risk\")\natrMult  = input.float(2.0, \"Stop Distance (ATR mult)\", minval=0.5, step=0.25, group=\"Risk\")\nfastLen  = input.int(20, \"Fast EMA\", minval=1, group=\"Entry\")\nslowLen  = input.int(50, \"Slow EMA\", minval=2, group=\"Entry\")\n\n// ---- Entry signal ----\nfastEma = ta.ema(close, fastLen)\nslowEma = ta.ema(close, slowLen)\nlongSignal = ta.crossover(fastEma, slowEma)\n\n// ---- Position size from risk budget ----\n// riskCapital = equity * risk%; qty = riskCapital / (stop distance in price)\natrVal      = ta.atr(atrLen)\nstopDist    = atrVal * atrMult\nriskCapital = strategy.equity * riskPct / 100\nqty         = stopDist > 0 ? riskCapital / stopDist : na\n\nif longSignal and strategy.position_size == 0 and not na(qty) and qty > 0\n    strategy.entry(\"Long\", strategy.long, qty=qty)\n    strategy.exit(\"Stop\", from_entry=\"Long\", stop=close - stopDist)\n\nif ta.crossunder(fastEma, slowEma) and strategy.position_size > 0\n    strategy.close(\"Long\", comment=\"Signal exit\")\n\n// ---- Plots ----\nplot(fastEma, \"Fast EMA\", color=color.aqua)\nplot(slowEma, \"Slow EMA\", color=color.purple)\nplot(strategy.position_size > 0 ? strategy.position_avg_price - stopDist : na, \"Initial Stop\", color=color.red, style=plot.style_linebr)\n"
+  },
+  {
+    "title": "Donchian Channel Breakout with Pyramiding and process_orders_on_close",
+    "tags": [
+      "strategy",
+      "donchian",
+      "breakout",
+      "pyramiding",
+      "process_orders_on_close",
+      "channel",
+      "trend-following",
+      "turtle"
+    ],
+    "description": "Turtle-style Donchian channel breakout strategy declared with pyramiding=3 and process_orders_on_close=true, adding units on new highs of the entry channel and exiting all positions on a break of the shorter exit channel.",
+    "body": "//@version=6\nstrategy(\"Donchian Breakout\", overlay=true,\n     initial_capital=50000,\n     default_qty_type=strategy.percent_of_equity,\n     default_qty_value=25,\n     pyramiding=3,\n     process_orders_on_close=true,\n     commission_type=strategy.commission.percent,\n     commission_value=0.06,\n     slippage=3)\n\n// ---- Inputs ----\nentryLen = input.int(20, \"Entry Channel Length\", minval=5, group=\"Donchian\")\nexitLen  = input.int(10, \"Exit Channel Length\", minval=3, group=\"Donchian\")\nmaxUnits = input.int(3, \"Max Pyramid Units\", minval=1, maxval=3, group=\"Trade Settings\")\n\n// ---- Channels ([1] so the breakout compares against the prior bar's channel) ----\nupperChannel = ta.highest(high, entryLen)[1]\nlowerChannel = ta.lowest(low, exitLen)[1]\nmidChannel   = math.avg(upperChannel, lowerChannel)\n\nlongBreakout = close > upperChannel\nexitBreak    = close < lowerChannel\n\n// ---- Orders (filled on bar close due to process_orders_on_close) ----\nif longBreakout and strategy.opentrades < maxUnits\n    strategy.entry(\"Long \" + str.tostring(strategy.opentrades + 1), strategy.long)\n\nif exitBreak and strategy.position_size > 0\n    strategy.close_all(\"Exit channel break\")\n\n// ---- Plots ----\npUp  = plot(upperChannel, \"Entry Channel High\", color=color.green)\npLow = plot(lowerChannel, \"Exit Channel Low\", color=color.red)\nplot(midChannel, \"Channel Mid\", color=color.new(color.gray, 40))\nfill(pUp, pLow, color=color.new(color.blue, 95), title=\"Channel Fill\")\nplotshape(longBreakout and strategy.opentrades < maxUnits, \"Add Unit\", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.tiny)\nplotshape(exitBreak, \"Exit All\", style=shape.xcross, location=location.abovebar, color=color.red, size=size.tiny)\n"
+  }
+]

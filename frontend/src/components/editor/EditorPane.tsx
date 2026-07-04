@@ -4,14 +4,20 @@ import { useEffect } from "react";
 import { ConflictDialog } from "@/components/editor/ConflictDialog";
 import { MonacoEditor } from "@/components/editor/MonacoEditor";
 import { FileIcon } from "@/components/files/fileIcons";
+import { NotebookViewer } from "@/components/notebook/NotebookViewer";
 import { useFileStore } from "@/lib/stores/fileStore";
 import styles from "./editor.module.css";
+
+function isNotebook(path: string): boolean {
+  return path.toLowerCase().endsWith(".ipynb");
+}
 
 function tabLabel(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
 export function EditorPane() {
+  const projectId = useFileStore((state) => state.projectId);
   const openTabs = useFileStore((state) => state.openTabs);
   const activePath = useFileStore((state) => state.activePath);
   const setActive = useFileStore((state) => state.setActive);
@@ -105,7 +111,15 @@ export function EditorPane() {
           </div>
         )}
 
-        {activeTab && !activeTab.isBinary && (
+        {activeTab && !activeTab.isBinary && isNotebook(activeTab.path) && projectId && (
+          <NotebookViewer
+            path={activeTab.path}
+            content={activeTab.content}
+            projectId={projectId}
+          />
+        )}
+
+        {activeTab && !activeTab.isBinary && !isNotebook(activeTab.path) && (
           <MonacoEditor
             path={activeTab.path}
             value={activeTab.content}

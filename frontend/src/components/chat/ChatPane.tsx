@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageInput } from "@/components/chat/MessageInput";
 import { MessageList } from "@/components/chat/MessageList";
 import { StreamingMessage } from "@/components/chat/StreamingMessage";
+import { TokenFooter } from "@/components/chat/TokenFooter";
 import {
   agentEventsUrl,
   cancelSession,
@@ -19,10 +20,13 @@ import { useSessionStore } from "@/lib/stores/sessionStore";
 import type {
   FilesChangedEvent,
   MessageDeltaEvent,
+  ThinkingDeltaEvent,
   ToolCallCompletedEvent,
   ToolCallOutputDeltaEvent,
   ToolCallStartedEvent,
+  TurnCompletedEvent,
   TurnErrorEvent,
+  TurnProgressEvent,
 } from "@/lib/types";
 import styles from "./chat.module.css";
 
@@ -41,10 +45,13 @@ export function ChatPane({ projectId }: Props) {
   const activeSessionId = useSessionStore((state) => state.activeSessionId);
   const messages = useSessionStore((state) => state.messages);
   const streamingText = useSessionStore((state) => state.streamingText);
+  const streamingThinking = useSessionStore((state) => state.streamingThinking);
   const toolCalls = useSessionStore((state) => state.toolCalls);
   const toolCallOrder = useSessionStore((state) => state.toolCallOrder);
   const isTurnRunning = useSessionStore((state) => state.turnRunning);
   const turnError = useSessionStore((state) => state.turnError);
+  const progress = useSessionStore((state) => state.progress);
+  const lastTurnUsage = useSessionStore((state) => state.lastTurnUsage);
 
   const [bootError, setBootError] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -63,6 +70,9 @@ export function ChatPane({ projectId }: Props) {
       sub = subscribe(agentEventsUrl(sessionId), {
         "turn.started": () => store().turnStarted(),
         "message.delta": (data) => store().appendStreamText((data as MessageDeltaEvent).text),
+        "thinking.delta": (data) =>
+          store().appendThinkingText((data as ThinkingDeltaEvent).text),
+        "turn.progress": (data) => store().setProgress(data as TurnProgressEvent),
         "tool_call.started": (data) => store().toolCallStarted(data as ToolCallStartedEvent),
         "tool_call.output.delta": (data) => {
           const event = data as ToolCallOutputDeltaEvent;
@@ -76,15 +86,16 @@ export function ChatPane({ projectId }: Props) {
           void files.loadTree();
           void files.reloadIfClean(event.paths);
         },
-        "turn.completed": () => {
+        "turn.completed": (data) => {
+          const usage = (data as TurnCompletedEvent).usage ?? null;
           fetchSessionMessages(sessionId)
             .then((fresh) => {
               if (isDisposed) return;
               store().setMessages(fresh);
-              store().turnCompleted();
+              store().turnCompleted(usage);
             })
             .catch(() => {
-              if (!isDisposed) store().turnCompleted();
+              if (!isDisposed) store().turnCompleted(usage);
             });
         },
         "turn.error": (data) => store().turnErrored((data as TurnErrorEvent).message),
@@ -146,7 +157,9 @@ export function ChatPane({ projectId }: Props) {
   }, [activeSessionId]);
 
   const activeSession = sessions.find((session) => session.id === activeSessionId);
-  const isStreaming = isTurnRunning && (streamingText.length > 0 || toolCallOrder.length > 0);
+  const isStreaming =
+    isTurnRunning &&
+    (streamingText.length > 0 || streamingThinking.length > 0 || toolCallOrder.length > 0);
   const isEmpty = isReady && messages.length === 0 && !isTurnRunning;
 
   return (
@@ -155,6 +168,11 @@ export function ChatPane({ projectId }: Props) {
         <div className={styles.paneHeaderLeft}>
           <span className={styles.statusDot} data-state={isTurnRunning ? "running" : "idle"} aria-hidden="true" />
           <span className={styles.paneTitle}>{activeSession?.title || "agent session"}</span>
+          {isTurnRunning && progress && progress.iteration > 1 && (
+            <span className={styles.progressChip} title="model iterations this turn">
+              step {progress.iteration}/{progress.max}
+            </span>
+          )}
         </div>
         {activeSession?.model && <span className={styles.modelTag}>{activeSession.model}</span>}
       </header>
@@ -186,6 +204,7 @@ export function ChatPane({ projectId }: Props) {
         {isStreaming && (
           <StreamingMessage
             streamingText={streamingText}
+            streamingThinking={streamingThinking}
             toolCalls={toolCalls}
             toolCallOrder={toolCallOrder}
           />
@@ -204,6 +223,8 @@ export function ChatPane({ projectId }: Props) {
           </p>
         )}
       </div>
+
+      <TokenFooter messages={messages} lastTurnUsage={lastTurnUsage} />
 
       <MessageInput
         isTurnRunning={isTurnRunning}

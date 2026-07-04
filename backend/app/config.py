@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     polygon_api_key: str = ""
     edgar_user_agent: str = "quant-lab personal research"
 
+    # Embeddings (Pine example search). Optional: without a key, search falls
+    # back to Postgres full-text ranking.
+    voyage_api_key: str = ""
+    voyage_model: str = "voyage-3.5"
+    embedding_dims: int = 1024
+
     # VFS
     reingest_max_file_bytes: int = 50 * 1024 * 1024
     reingest_denylist: tuple[str, ...] = ("__pycache__", ".ipynb_checkpoints", ".git")

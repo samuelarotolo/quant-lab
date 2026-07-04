@@ -27,7 +27,7 @@ export function languageForPath(path: string): string {
 }
 
 /** Monaco theme matching src/styles/tokens.css (Monaco requires hex). */
-function defineQuantLabTheme(monaco: Monaco) {
+export function defineQuantLabTheme(monaco: Monaco) {
   monaco.editor.defineTheme("quantlab-dark", {
     base: "vs-dark",
     inherit: true,

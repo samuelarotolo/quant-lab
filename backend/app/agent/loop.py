@@ -7,6 +7,7 @@ thinking only (no budget_tokens), no sampling params, effort via output_config.
 
 import asyncio
 import copy
+import re
 import uuid
 from pathlib import Path
 
@@ -20,10 +21,20 @@ from app.db.models import AgentMessage, AgentSession, ExecutionRun, ToolCall, ut
 from app.db.session import SessionLocal
 from app.events.bus import bus
 from app.sandbox import manager
+from app.vfs import store
 
 client = AsyncAnthropic(api_key=settings.anthropic_api_key)
 
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system.md").read_text()
+PINE_DOC = (Path(__file__).parent / "prompts" / "pine_v6.md").read_text()
+PINE_TRIGGER_RX = re.compile(r"\bpine\b|\.pine\b|tradingview", re.IGNORECASE)
+
+USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
 
 ACTIVE_TURNS: dict[uuid.UUID, asyncio.Task] = {}
 
@@ -154,6 +165,47 @@ def _with_cache_breakpoint(messages: list[dict]) -> list[dict]:
     return messages
 
 
+def _accumulate_usage(totals: dict, usage: dict | None) -> dict:
+    """Sum per-request usage into per-turn totals (returns a new dict)."""
+    if not usage:
+        return totals
+    merged = dict(totals)
+    for key in USAGE_KEYS:
+        value = usage.get(key)
+        if isinstance(value, int):
+            merged[key] = merged.get(key, 0) + value
+    return merged
+
+
+async def _pine_doc_needed(project_id: uuid.UUID, messages: list[dict]) -> bool:
+    """Inject the full Pine v6 reference when the project contains .pine files
+    or any user message mentions Pine — sticky per session so the system
+    prompt prefix stays cache-stable once triggered."""
+    for msg in messages:
+        if msg["role"] != "user" or not isinstance(msg["content"], list):
+            continue
+        for block in msg["content"]:
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "text"
+                and PINE_TRIGGER_RX.search(block.get("text", ""))
+            ):
+                return True
+    async with SessionLocal() as db:
+        tree = await store.get_tree(db, project_id)
+    return any(f.path.endswith(".pine") for f in tree)
+
+
+def _system_blocks(include_pine_doc: bool) -> list[dict]:
+    """Frozen base prompt first; optional Pine doc appended so the base block
+    prefix-caches either way. cache_control goes on the last block."""
+    blocks = [{"type": "text", "text": SYSTEM_PROMPT}]
+    if include_pine_doc:
+        blocks.append({"type": "text", "text": PINE_DOC})
+    blocks[-1]["cache_control"] = {"type": "ephemeral"}
+    return blocks
+
+
 async def _set_session_status(session_id: uuid.UUID, status: str) -> None:
     async with SessionLocal() as db:
         session = (
@@ -239,40 +291,41 @@ async def run_agent_turn(session_id: uuid.UUID, project_id: uuid.UUID) -> None:
 
     load_tools()
     tools = anthropic_tools()
-    usage: dict | None = None
+    turn_usage: dict = {}
     final_status = "idle"
 
     await _set_session_status(session_id, "running")
     await emit("turn.started", {})
     try:
-        for _iteration in range(settings.agent_max_iterations):
-            messages = _with_cache_breakpoint(await _load_history(session_id))
+        for iteration in range(settings.agent_max_iterations):
+            history = await _load_history(session_id)
+            include_pine_doc = await _pine_doc_needed(project_id, history)
+            messages = _with_cache_breakpoint(history)
+            await emit(
+                "turn.progress",
+                {"iteration": iteration + 1, "max": settings.agent_max_iterations},
+            )
 
             async with client.messages.stream(
                 model=settings.agent_model,
                 max_tokens=settings.agent_max_tokens,
-                system=[
-                    {
-                        "type": "text",
-                        "text": SYSTEM_PROMPT,
-                        "cache_control": {"type": "ephemeral"},
-                    }
-                ],
+                system=_system_blocks(include_pine_doc),
                 thinking={"type": "adaptive"},
                 output_config={"effort": settings.agent_effort},
                 tools=tools,
                 messages=messages,
             ) as stream:
                 async for event in stream:
-                    if (
-                        event.type == "content_block_delta"
-                        and event.delta.type == "text_delta"
-                    ):
-                        await emit("message.delta", {"text": event.delta.text})
+                    if event.type == "content_block_delta":
+                        if event.delta.type == "text_delta":
+                            await emit("message.delta", {"text": event.delta.text})
+                        elif event.delta.type == "thinking_delta":
+                            await emit("thinking.delta", {"text": event.delta.thinking})
                 final = await stream.get_final_message()
 
             content = [b.model_dump(exclude_none=True) for b in final.content]
             usage = final.usage.model_dump(exclude_none=True) if final.usage else None
+            turn_usage = _accumulate_usage(turn_usage, usage)
             assistant_msg = await persist_message(session_id, "assistant", content, usage)
 
             if final.stop_reason == "tool_use":
@@ -317,5 +370,5 @@ async def run_agent_turn(session_id: uuid.UUID, project_id: uuid.UUID) -> None:
         final_status = "error"
         await emit("turn.error", {"message": f"{type(exc).__name__}: {exc}"})
     finally:
-        await emit("turn.completed", {"usage": usage})
+        await emit("turn.completed", {"usage": turn_usage or None})
         await _set_session_status(session_id, final_status)
