@@ -48,6 +48,46 @@ ALLOWED_TOOLS: dict[str, str] = {
 _loaded = False
 _warned = False
 
+_PRIMITIVES = ("string", "number", "integer", "boolean")
+_MAX_ENUM = 24
+
+
+def _sanitize_schema(schema: dict) -> dict:
+    """Flatten an MCP inputSchema to one level of primitive properties.
+
+    Raw bridge schemas nest objects/oneOf several levels deep; the Messages
+    API compiles every tool schema into a grammar and rejects the whole
+    request with 'Schema is too complex for compilation' once the combined
+    tool list crosses its limit. These tools are strict=False, so nested
+    detail buys nothing — descriptions carry the semantics."""
+    properties: dict[str, dict] = {}
+    for name, spec in (schema.get("properties") or {}).items():
+        if not isinstance(spec, dict):
+            spec = {}
+        kind = spec.get("type", "string")
+        if isinstance(kind, list):
+            kind = next((k for k in kind if k in _PRIMITIVES), "string")
+        clean: dict = {}
+        if kind in _PRIMITIVES:
+            clean["type"] = kind
+            enum = spec.get("enum")
+            if isinstance(enum, list) and 0 < len(enum) <= _MAX_ENUM:
+                clean["enum"] = enum
+        elif kind == "array":
+            clean["type"] = "array"
+            clean["items"] = {"type": "string"}
+        else:  # object / unions / anything exotic → permissive object
+            clean["type"] = "object"
+        description = spec.get("description")
+        if isinstance(description, str) and description:
+            clean["description"] = description[:250]
+        properties[name] = clean
+    required = [r for r in schema.get("required", []) if r in properties]
+    out: dict = {"type": "object", "properties": properties}
+    if required:
+        out["required"] = required
+    return out
+
 
 async def _call_bridge(tool_name: str, arguments: dict) -> str:
     url = settings.tradingview_mcp_url
@@ -118,7 +158,7 @@ async def ensure_tradingview_tools() -> None:
             Tool(
                 name=name,
                 description=f"[TradingView live] {description}",
-                input_schema=tool.inputSchema or {"type": "object"},
+                input_schema=_sanitize_schema(tool.inputSchema or {}),
                 handler=_make_handler(name),
                 strict=False,
             )

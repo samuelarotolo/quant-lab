@@ -49,11 +49,16 @@ def anthropic_tools() -> list[dict]:
     defs = []
     for name in sorted(_TOOLS):
         tool = _TOOLS[name]
+        # `strict` is deliberately NOT sent. Empirically (2026-07-05): the
+        # API's strict-grammar compiler accepted our 10 native tools but
+        # returned 400 "Schema is too complex for compilation" the moment an
+        # 11th tool was added — even a trivial {} schema, strict or not. The
+        # cumulative budget makes strict unusable alongside the TradingView
+        # proxy tools; handlers validate defensively anyway.
         defs.append(
             {
                 "name": tool.name,
                 "description": tool.description,
-                "strict": tool.strict,
                 "input_schema": tool.input_schema,
             }
         )
