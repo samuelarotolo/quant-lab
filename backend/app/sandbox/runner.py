@@ -24,6 +24,11 @@ _semaphore = asyncio.Semaphore(settings.max_concurrent_sandboxes)
 
 OUTPUT_CAP = 2 * 1024 * 1024  # keep at most 2MB per stream in memory/blobs
 TAIL_CHARS = 20_000  # what the agent tool sees inline
+# Async-side hard deadline on top of the container's wall-clock timeout. The
+# docker attach stream has no read timeout and can miss EOF on fast-exiting
+# containers (docker-py quirk) — without this guard the whole turn hangs
+# forever on a stuck thread.
+ORCHESTRATION_GRACE_S = 60
 
 
 def _argv(kind: str, command: str) -> list[str]:
@@ -100,17 +105,30 @@ async def execute(
             "MPLCONFIGDIR": "/tmp",
             "HOME": "/tmp",
         }
-        exit_code, status = await anyio.to_thread.run_sync(
-            partial(
-                manager.run_container,
-                str(rid),
-                _argv(kind, command),
-                str(project_id),
-                env,
-                timeout_s,
-                on_output,
+        try:
+            # abandon_on_cancel: if this task is cancelled (or the deadline
+            # fires), do NOT wait for the docker thread — it may be stuck on
+            # a dead attach socket. The thread is abandoned; manager.cancel
+            # kills the container so it usually unblocks and exits anyway.
+            async with asyncio.timeout(timeout_s + ORCHESTRATION_GRACE_S):
+                exit_code, status = await anyio.to_thread.run_sync(
+                    partial(
+                        manager.run_container,
+                        str(rid),
+                        _argv(kind, command),
+                        str(project_id),
+                        env,
+                        timeout_s,
+                        on_output,
+                    ),
+                    abandon_on_cancel=True,
+                )
+        except TimeoutError:
+            await anyio.to_thread.run_sync(manager.cancel, str(rid))
+            stderr_parts.append(
+                "\n[sandbox orchestration timed out — container reaped, output may be incomplete]\n"
             )
-        )
+            exit_code, status = -1, "timeout"
 
     stdout = "".join(stdout_parts)
     stderr = "".join(stderr_parts)

@@ -39,6 +39,10 @@ USAGE_KEYS = (
 ACTIVE_TURNS: dict[uuid.UUID, asyncio.Task] = {}
 
 INLINE_OUTPUT_CAP = 4000  # chars of tool output kept inline in events/jsonb
+# Absolute backstop for any single tool call: run tools bound themselves at
+# 1800s + orchestration grace; nothing legitimate exceeds this. Prevents one
+# hung handler from freezing the whole turn forever.
+TOOL_HARD_TIMEOUT_S = 1950
 
 
 def start_turn(session_id: uuid.UUID, project_id: uuid.UUID) -> None:
@@ -68,6 +72,37 @@ async def cancel_turn(session_id: uuid.UUID) -> None:
         ).scalars().all()
     for rid in runs:
         await anyio.to_thread.run_sync(manager.cancel, str(rid))
+    if task is None:
+        # Session may be stuck 'running' with no live task (hung turn from a
+        # previous process, crash, …) — recover it so the UI unblocks.
+        await recover_stuck_session(session_id, reason="cancelled — the turn was no longer active")
+
+
+async def recover_stuck_session(session_id: uuid.UUID, reason: str) -> None:
+    """Force a session out of 'running' and emit terminal events so any
+    connected (or reconnecting) SSE client stops waiting. No-op if idle."""
+    async with SessionLocal() as db:
+        session = (
+            await db.execute(select(AgentSession).where(AgentSession.id == session_id))
+        ).scalar_one_or_none()
+        if session is None or session.status != "running":
+            return
+        session.status = "error"
+        stuck_calls = (
+            await db.execute(
+                select(ToolCall).where(
+                    ToolCall.session_id == session_id, ToolCall.status == "running"
+                )
+            )
+        ).scalars().all()
+        for call in stuck_calls:
+            call.status = "error"
+            call.finished_at = utcnow()
+        await db.commit()
+
+    channel = f"session:{session_id}"
+    await bus.publish(channel, "turn.error", {"message": reason}, session_id=session_id)
+    await bus.publish(channel, "turn.completed", {"usage": None}, session_id=session_id)
 
 
 async def _next_seq(session_id: uuid.UUID) -> int:
@@ -248,12 +283,18 @@ async def _run_tool(
     try:
         if tool is None:
             raise ToolError(f"unknown tool: {block.name}")
-        result = await tool.handler(
-            ToolContext(project_id=project_id, session_id=session_id, tool_call_id=str(tc_id)),
-            tool_input,
-        )
+        async with asyncio.timeout(TOOL_HARD_TIMEOUT_S):
+            result = await tool.handler(
+                ToolContext(project_id=project_id, session_id=session_id, tool_call_id=str(tc_id)),
+                tool_input,
+            )
     except ToolError as exc:
         result, is_error = str(exc), True
+    except TimeoutError:
+        result, is_error = (
+            f"tool call exceeded the {TOOL_HARD_TIMEOUT_S}s hard limit and was abandoned",
+            True,
+        )
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 — surface to the model, don't kill the turn
@@ -338,6 +379,9 @@ async def run_agent_turn(session_id: uuid.UUID, project_id: uuid.UUID) -> None:
                 )
                 # ALL tool_results go back in ONE user message.
                 await persist_message(session_id, "user", list(results))
+                # The iteration is fully persisted — tell the UI to swap its
+                # streaming buffers for the durable transcript.
+                await emit("iteration.completed", {})
                 continue
             if final.stop_reason == "pause_turn":
                 continue

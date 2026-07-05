@@ -44,6 +44,7 @@ interface SessionState {
   toolCallStarted: (event: ToolCallStartedEvent) => void;
   toolCallOutput: (event: ToolCallOutputDeltaEvent) => void;
   toolCallCompleted: (event: ToolCallCompletedEvent) => void;
+  iterationCompleted: () => void;
   turnCompleted: (usage?: TokenUsage | null) => void;
   turnErrored: (message: string) => void;
   clearTurnError: () => void;
@@ -174,6 +175,17 @@ export const useSessionStore = create<SessionState>((set) => ({
           },
         },
       };
+    }),
+
+  // The finished iteration is now in the persisted transcript (ChatPane
+  // refetches messages) — drop the live buffers so content isn't shown twice
+  // and iterations don't concatenate into one unbroken blob.
+  iterationCompleted: () =>
+    set({
+      streamingText: "",
+      streamingThinking: "",
+      toolCalls: {},
+      toolCallOrder: [],
     }),
 
   turnCompleted: (usage) =>

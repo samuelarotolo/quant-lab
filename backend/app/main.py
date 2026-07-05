@@ -2,9 +2,10 @@ from contextlib import asynccontextmanager
 
 import anyio
 from fastapi import FastAPI
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
 
 from app import s3
+from app.agent import loop
 from app.db.models import AgentSession, ExecutionRun
 from app.db.session import SessionLocal, engine
 from app.routers import agent, auth, data, executions, files, internal_data, projects, snapshots
@@ -20,10 +21,17 @@ async def lifespan(app: FastAPI):
             .where(ExecutionRun.status.in_(["queued", "running"]))
             .values(status="failed")
         )
-        await db.execute(
-            update(AgentSession).where(AgentSession.status == "running").values(status="error")
-        )
+        stuck_sessions = (
+            await db.execute(select(AgentSession.id).where(AgentSession.status == "running"))
+        ).scalars().all()
         await db.commit()
+    # Emit terminal events (not just a status flip) so pages that were mid-turn
+    # unblock as soon as their SSE stream reconnects and replays.
+    for session_id in stuck_sessions:
+        await loop.recover_stuck_session(
+            session_id,
+            reason="the backend restarted while this turn was running — partial work is saved",
+        )
     yield
     await engine.dispose()
 

@@ -80,6 +80,16 @@ export function ChatPane({ projectId }: Props) {
           useRunStore.getState().write(event.chunk);
         },
         "tool_call.completed": (data) => store().toolCallCompleted(data as ToolCallCompletedEvent),
+        "iteration.completed": () => {
+          store().iterationCompleted();
+          fetchSessionMessages(sessionId)
+            .then((fresh) => {
+              if (!isDisposed) store().setMessages(fresh);
+            })
+            .catch(() => {
+              // next iteration.completed / turn.completed will retry
+            });
+        },
         "files.changed": (data) => {
           const event = data as FilesChangedEvent;
           const files = useFileStore.getState();
@@ -98,7 +108,16 @@ export function ChatPane({ projectId }: Props) {
               if (!isDisposed) store().turnCompleted(usage);
             });
         },
-        "turn.error": (data) => store().turnErrored((data as TurnErrorEvent).message),
+        "turn.error": (data) => {
+          store().turnErrored((data as TurnErrorEvent).message);
+          // Render whatever the turn persisted before failing — otherwise the
+          // streamed work visually vanishes when the streaming buffers clear.
+          fetchSessionMessages(sessionId)
+            .then((fresh) => {
+              if (!isDisposed) store().setMessages(fresh);
+            })
+            .catch(() => {});
+        },
       });
     };
 
