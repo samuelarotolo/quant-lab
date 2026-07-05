@@ -216,6 +216,45 @@ class ExecutionRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class TradeLog(Base):
+    """An uploaded trade history: raw CSV stays as a blob, the normalized
+    (mapped) trades live as parquet at s3_key once a column mapping is set."""
+
+    __tablename__ = "trade_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str] = mapped_column(Text)
+    raw_blob_sha: Mapped[str] = mapped_column(ForeignKey("blobs.sha256"))
+    column_mapping: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    row_count: Mapped[int] = mapped_column(Integer, default=0)
+    s3_key: Mapped[str | None] = mapped_column(Text, nullable=True)  # normalized parquet
+    meta: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Analysis(Base):
+    """One Copilot run over a trade log; result holds the full report JSON."""
+
+    __tablename__ = "analyses"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued','running','succeeded','failed')"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    trade_log_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("trade_logs.id", ondelete="CASCADE")
+    )
+    params: Mapped[dict] = mapped_column(JSONB, default=dict)
+    seed: Mapped[int] = mapped_column(Integer, default=42)
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    execution_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 EMBEDDING_DIMS = 1024
 
 

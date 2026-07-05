@@ -72,6 +72,9 @@ function ProjectsScreen() {
           quant-lab<span className={styles.accent}>_</span>
         </span>
         <div className={styles.topbarActions}>
+          <Link className={styles.ghostButton} href="/copilot">
+            ⌁ copilot
+          </Link>
           <button className={styles.newButton} type="button" onClick={() => setIsDialogOpen(true)}>
             + New project
           </button>

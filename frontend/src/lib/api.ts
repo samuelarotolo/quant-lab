@@ -8,6 +8,7 @@ import type {
   AuthMe,
   CatalogDataset,
   CatalogPreview,
+  CopilotAnalysis,
   DataProvider,
   ExecutionCreated,
   ExecutionKind,
@@ -20,6 +21,8 @@ import type {
   Snapshot,
   SnapshotDiff,
   SnapshotFileContent,
+  TradeLogSummary,
+  TradeLogUploadResponse,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -256,3 +259,45 @@ export const fetchCatalogPreview = (datasetId: string, limit = 50): Promise<Cata
 
 export const evictDataset = (datasetId: string): Promise<{ evicted: boolean }> =>
   request(`/api/data/catalog/${datasetId}`, { method: "DELETE" });
+
+/* ---------- Copilot ---------- */
+
+export async function uploadTradeLog(file: File): Promise<TradeLogUploadResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch("/api/copilot/trade-logs", {
+    method: "POST",
+    body: form,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    let detail: unknown = null;
+    try {
+      detail = ((await res.json()) as { detail?: unknown }).detail;
+    } catch {
+      // keep null
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as TradeLogUploadResponse;
+}
+
+export const fetchTradeLogs = (): Promise<TradeLogSummary[]> => request("/api/copilot/trade-logs");
+
+export const setTradeLogMapping = (
+  logId: string,
+  mapping: Record<string, string>,
+): Promise<TradeLogSummary> =>
+  request(`/api/copilot/trade-logs/${logId}/mapping`, { method: "PUT", body: { mapping } });
+
+export const createCopilotAnalysis = (
+  logId: string,
+  body: { seed?: number; n_sims?: number; regime_symbol?: string; ruleset?: Record<string, unknown> },
+): Promise<CopilotAnalysis> =>
+  request(`/api/copilot/trade-logs/${logId}/analyses`, { method: "POST", body });
+
+export const fetchCopilotAnalyses = (logId: string): Promise<CopilotAnalysis[]> =>
+  request(`/api/copilot/trade-logs/${logId}/analyses`);
+
+export const fetchCopilotAnalysis = (analysisId: string): Promise<CopilotAnalysis> =>
+  request(`/api/copilot/analyses/${analysisId}`);

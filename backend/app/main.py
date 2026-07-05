@@ -6,9 +6,19 @@ from sqlalchemy import select, text, update
 
 from app import s3
 from app.agent import loop
-from app.db.models import AgentSession, ExecutionRun
+from app.db.models import AgentSession, Analysis, ExecutionRun
 from app.db.session import SessionLocal, engine
-from app.routers import agent, auth, data, executions, files, internal_data, projects, snapshots
+from app.routers import (
+    agent,
+    auth,
+    copilot,
+    data,
+    executions,
+    files,
+    internal_data,
+    projects,
+    snapshots,
+)
 
 
 @asynccontextmanager
@@ -20,6 +30,11 @@ async def lifespan(app: FastAPI):
             update(ExecutionRun)
             .where(ExecutionRun.status.in_(["queued", "running"]))
             .values(status="failed")
+        )
+        await db.execute(
+            update(Analysis)
+            .where(Analysis.status.in_(["queued", "running"]))
+            .values(status="failed", error="backend restarted while the analysis was running")
         )
         stuck_sessions = (
             await db.execute(select(AgentSession.id).where(AgentSession.status == "running"))
@@ -50,6 +65,7 @@ app.include_router(snapshots.router)
 app.include_router(agent.router)
 app.include_router(executions.router)
 app.include_router(data.router)
+app.include_router(copilot.router)
 app.include_router(internal_data.router)
 
 

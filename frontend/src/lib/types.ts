@@ -252,6 +252,85 @@ export interface CatalogDataset {
   fetched_at: string;
 }
 
+/* ---------- Copilot ---------- */
+
+export interface TradeLogSummary {
+  id: string;
+  name: string;
+  original_filename: string;
+  column_mapping: Record<string, string> | null;
+  row_count: number;
+  is_mapped: boolean;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface TradeLogUploadResponse extends TradeLogSummary {
+  columns: string[];
+  sample: Record<string, string>[];
+  suggested_mapping: Record<string, string>;
+}
+
+export interface PercentileSet {
+  p5: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p95: number;
+}
+
+export interface MonteCarloResult {
+  method: string;
+  n_sims: number;
+  total_pnl: PercentileSet;
+  max_drawdown: PercentileSet;
+  frac_profitable: number;
+}
+
+export interface CopilotReport {
+  version: number;
+  seed: number;
+  n_sims: number;
+  metrics: Record<string, number | null>;
+  grade: {
+    letter: string;
+    score: number;
+    subscores: Record<string, number>;
+    notes: string[];
+  };
+  regimes: {
+    reference_symbol?: string;
+    by_regime?: Record<string, Record<string, number | null>>;
+    error?: string;
+  } | null;
+  monte_carlo: { plain: MonteCarloResult; regime_aware: MonteCarloResult };
+  correlations: { feature: string; pearson_r: number; p_value: number; n: number }[];
+  prop_firm: {
+    ruleset: Record<string, number | string>;
+    n_sims: number;
+    p_pass: number;
+    p_bust: number;
+    p_timeout: number;
+    days_to_pass: PercentileSet | null;
+    expected_payout_given_pass: number;
+    payout_given_pass: PercentileSet | null;
+    ev_per_attempt: number;
+    caveats: string[];
+  };
+}
+
+export interface CopilotAnalysis {
+  id: string;
+  trade_log_id: string;
+  params: Record<string, unknown>;
+  seed: number;
+  status: "queued" | "running" | "succeeded" | "failed";
+  error: string | null;
+  result?: CopilotReport | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
 export interface CatalogPreview {
   dataset: CatalogDataset;
   columns: string[];
