@@ -7,9 +7,10 @@ from app.data.providers.base import (
     ProviderUnavailable,
     register,
 )
+from app.data.providers.databento_provider import DatabentoProvider
 from app.data.providers.edgar_provider import EdgarProvider
 from app.data.providers.fred_provider import FredProvider
-from app.data.providers.stubs import DatabentoProvider, PolygonProvider
+from app.data.providers.polygon_provider import PolygonProvider
 from app.data.providers.yfinance_provider import YFinanceProvider
 
 register(YFinanceProvider())

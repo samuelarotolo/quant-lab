@@ -39,6 +39,10 @@ def get_bytes(key: str) -> bytes:
     return resp["Body"].read()
 
 
+def delete_object(key: str) -> None:
+    s3_client().delete_object(Bucket=settings.s3_bucket, Key=key)
+
+
 def object_exists(key: str) -> bool:
     try:
         s3_client().head_object(Bucket=settings.s3_bucket, Key=key)

@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { ChatPane } from "@/components/chat/ChatPane";
+import { DataCatalogPanel } from "@/components/data/DataCatalogPanel";
 import { EditorPane } from "@/components/editor/EditorPane";
 import { FileExplorer } from "@/components/files/FileExplorer";
 import { SnapshotsPanel } from "@/components/snapshots/SnapshotsPanel";
@@ -23,6 +24,7 @@ type WorkspaceProps = {
 function Workspace({ projectId }: WorkspaceProps) {
   const [projectName, setProjectName] = useState<string | null>(null);
   const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
+  const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const isTurnRunning = useSessionStore((state) => state.turnRunning);
   const isDrawerOpen = useRunStore((state) => state.isDrawerOpen);
   const setDrawerOpen = useRunStore((state) => state.setDrawerOpen);
@@ -66,6 +68,15 @@ function Workspace({ projectId }: WorkspaceProps) {
           <button
             type="button"
             className={styles.drawerToggle}
+            data-open={isCatalogOpen}
+            onClick={() => setIsCatalogOpen(true)}
+            aria-haspopup="dialog"
+          >
+            ⛁ data
+          </button>
+          <button
+            type="button"
+            className={styles.drawerToggle}
             data-open={isSnapshotsOpen}
             onClick={() => setIsSnapshotsOpen(true)}
             aria-haspopup="dialog"
@@ -87,6 +98,8 @@ function Workspace({ projectId }: WorkspaceProps) {
       {isSnapshotsOpen && (
         <SnapshotsPanel projectId={projectId} onClose={() => setIsSnapshotsOpen(false)} />
       )}
+
+      {isCatalogOpen && <DataCatalogPanel onClose={() => setIsCatalogOpen(false)} />}
 
       <div className={styles.panels}>
         <Group orientation="horizontal" className={styles.groupFill}>

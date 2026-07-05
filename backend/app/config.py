@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     tradingview_mcp_url: str = ""
     tradingview_mcp_timeout_s: int = 120
 
+    # Data cache staleness policy: TTL for the partition containing "now"
+    # (past partitions are immutable). Override per deployment via env.
+    cache_ttl_yearly_s: int = 24 * 3600  # daily bars / macro series
+    cache_ttl_monthly_s: int = 3600  # intraday bars
+    cache_ttl_daily_s: int = 15 * 60  # trades / top-of-book
+
     # VFS
     reingest_max_file_bytes: int = 50 * 1024 * 1024
     reingest_denylist: tuple[str, ...] = ("__pycache__", ".ipynb_checkpoints", ".git")

@@ -251,7 +251,7 @@ class Dataset(Base):
     __tablename__ = "datasets"
     __table_args__ = (
         UniqueConstraint("provider", "symbol", "data_schema", "granularity", "partition_key"),
-        CheckConstraint("data_schema IN ('ohlcv','macro_series','filings')"),
+        CheckConstraint("data_schema IN ('ohlcv','macro_series','filings','trades','book_l1')"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

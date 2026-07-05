@@ -6,6 +6,8 @@ import type {
   AgentMessage,
   AgentSession,
   AuthMe,
+  CatalogDataset,
+  CatalogPreview,
   DataProvider,
   ExecutionCreated,
   ExecutionKind,
@@ -235,3 +237,22 @@ export const executionEventsUrl = (runId: string): string => `/api/executions/${
 /* ---------- Data providers ---------- */
 
 export const fetchDataProviders = (): Promise<DataProvider[]> => request("/api/data/providers");
+
+export const fetchCatalog = (filters?: {
+  provider?: string;
+  symbol?: string;
+  schema?: string;
+}): Promise<CatalogDataset[]> => {
+  const params = new URLSearchParams();
+  if (filters?.provider) params.set("provider", filters.provider);
+  if (filters?.symbol) params.set("symbol", filters.symbol);
+  if (filters?.schema) params.set("schema", filters.schema);
+  const qs = params.toString();
+  return request(`/api/data/catalog${qs ? `?${qs}` : ""}`);
+};
+
+export const fetchCatalogPreview = (datasetId: string, limit = 50): Promise<CatalogPreview> =>
+  request(`/api/data/catalog/${datasetId}/preview?limit=${limit}`);
+
+export const evictDataset = (datasetId: string): Promise<{ evicted: boolean }> =>
+  request(`/api/data/catalog/${datasetId}`, { method: "DELETE" });

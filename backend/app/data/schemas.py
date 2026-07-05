@@ -11,6 +11,8 @@ class DataSchema(StrEnum):
     OHLCV = "ohlcv"
     MACRO_SERIES = "macro_series"
     FILINGS = "filings"
+    TRADES = "trades"  # tick-level executed trades
+    BOOK_L1 = "book_l1"  # top-of-book quotes (MBP-1)
 
 
 class Granularity(StrEnum):

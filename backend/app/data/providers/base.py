@@ -34,10 +34,31 @@ FILINGS_ARROW_SCHEMA = pa.schema(
     ]
 )
 
+TRADES_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("ts", pa.timestamp("us", tz="UTC")),
+        pa.field("price", pa.float64()),
+        pa.field("size", pa.float64()),
+        pa.field("side", pa.string()),  # "buy" / "sell" / "" (aggressor unknown)
+    ]
+)
+
+BOOK_L1_ARROW_SCHEMA = pa.schema(
+    [
+        pa.field("ts", pa.timestamp("us", tz="UTC")),
+        pa.field("bid_px", pa.float64()),
+        pa.field("bid_sz", pa.float64()),
+        pa.field("ask_px", pa.float64()),
+        pa.field("ask_sz", pa.float64()),
+    ]
+)
+
 ARROW_SCHEMAS: dict[DataSchema, pa.Schema] = {
     DataSchema.OHLCV: OHLCV_ARROW_SCHEMA,
     DataSchema.MACRO_SERIES: MACRO_SERIES_ARROW_SCHEMA,
     DataSchema.FILINGS: FILINGS_ARROW_SCHEMA,
+    DataSchema.TRADES: TRADES_ARROW_SCHEMA,
+    DataSchema.BOOK_L1: BOOK_L1_ARROW_SCHEMA,
 }
 
 

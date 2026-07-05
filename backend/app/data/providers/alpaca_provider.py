@@ -6,6 +6,7 @@ import httpx
 import pyarrow as pa
 
 from app.config import settings
+from app.data.providers._http import get_with_retry
 from app.data.providers.base import OHLCV_ARROW_SCHEMA, MarketDataProvider, ProviderUnavailable
 from app.data.schemas import Capabilities, DataSchema, FetchRequest, Granularity
 
@@ -82,8 +83,9 @@ class AlpacaProvider(MarketDataProvider):
                     page_params = dict(params)
                     if page_token:
                         page_params["page_token"] = page_token
-                    resp = await client.get(_BARS_URL.format(symbol=req.symbol), params=page_params)
-                    resp.raise_for_status()
+                    resp = await get_with_retry(
+                        client, _BARS_URL.format(symbol=req.symbol), page_params
+                    )
                     payload = resp.json()
                     bars.extend(payload.get("bars") or [])
                     page_token = payload.get("next_page_token")

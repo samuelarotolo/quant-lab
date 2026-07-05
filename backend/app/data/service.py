@@ -1,8 +1,8 @@
 """Data service: provider routing plus partitioned parquet caching.
 
-Partition rules: OHLCV 1d and all MACRO_SERIES → yearly partitions ("2024");
-OHLCV 1h/1m → monthly partitions ("2024-06"). Past partitions are immutable;
-the current partition goes stale after 24h (yearly) or 1h (monthly).
+Partitioning and staleness rules live in app.data.partitions / settings:
+yearly for daily bars + macro, monthly for intraday bars, daily for
+trades / top-of-book. Past partitions are immutable.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -12,14 +12,18 @@ import pyarrow.compute as pc
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.data import cache
+from app.config import settings
+from app.data import cache, partitions
 from app.data.providers import PROVIDERS
 from app.data.providers.base import ARROW_SCHEMAS, MarketDataProvider, ProviderUnavailable
 from app.data.schemas import DataSchema, FetchRequest, Granularity
 from app.db.models import Dataset
 
-_YEARLY_TTL = timedelta(hours=24)
-_MONTHLY_TTL = timedelta(hours=1)
+_TTL_BY_KIND = {
+    partitions.KIND_YEARLY: lambda: timedelta(seconds=settings.cache_ttl_yearly_s),
+    partitions.KIND_MONTHLY: lambda: timedelta(seconds=settings.cache_ttl_monthly_s),
+    partitions.KIND_DAILY: lambda: timedelta(seconds=settings.cache_ttl_daily_s),
+}
 
 
 def _configured_names(schema: DataSchema, exclude: str = "") -> list[str]:
@@ -71,30 +75,6 @@ def _select_provider(req: FetchRequest) -> MarketDataProvider:
     return min(candidates, key=lambda p: p.priority)
 
 
-def _is_yearly(schema: DataSchema, granularity: Granularity | None) -> bool:
-    return schema == DataSchema.MACRO_SERIES or granularity == Granularity.ONE_DAY
-
-
-def _partition_keys(yearly: bool, start: datetime, end: datetime) -> list[str]:
-    if yearly:
-        return [f"{y:04d}" for y in range(start.year, end.year + 1)]
-    keys: list[str] = []
-    year, month = start.year, start.month
-    while (year, month) <= (end.year, end.month):
-        keys.append(f"{year:04d}-{month:02d}")
-        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return keys
-
-
-def _partition_span(key: str, yearly: bool) -> tuple[datetime, datetime]:
-    if yearly:
-        year = int(key)
-        return datetime(year, 1, 1, tzinfo=UTC), datetime(year + 1, 1, 1, tzinfo=UTC)
-    year, month = (int(part) for part in key.split("-"))
-    nxt_year, nxt_month = (year + 1, 1) if month == 12 else (year, month + 1)
-    return datetime(year, month, 1, tzinfo=UTC), datetime(nxt_year, nxt_month, 1, tzinfo=UTC)
-
-
 def _is_fresh(row: Dataset, partition_end: datetime, now: datetime, ttl: timedelta) -> bool:
     if partition_end <= now:
         return True  # partition lies strictly in the past → immutable
@@ -129,12 +109,12 @@ async def fetch(db: AsyncSession, req: FetchRequest) -> pa.Table:
     granularity = req.granularity or (
         Granularity.ONE_DAY if req.schema_ == DataSchema.OHLCV else None
     )
-    yearly = _is_yearly(req.schema_, granularity)
-    ttl = _YEARLY_TTL if yearly else _MONTHLY_TTL
+    kind = partitions.partition_kind(req.schema_, granularity)
+    ttl = _TTL_BY_KIND[kind]()
 
     tables: list[pa.Table] = []
-    for key in _partition_keys(yearly, req.start, end):
-        p_start, p_end = _partition_span(key, yearly)
+    for key in partitions.partition_keys(kind, req.start, end):
+        p_start, p_end = partitions.partition_span(kind, key)
         row = await _dataset_row(db, provider.name, req, granularity, key)
         table: pa.Table | None = None
         if row is not None and _is_fresh(row, p_end, now, ttl):

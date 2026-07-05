@@ -228,7 +228,7 @@ export interface RunCompletedEvent {
   status: string;
 }
 
-/* ---------- Data providers ---------- */
+/* ---------- Data providers & catalog ---------- */
 
 export interface DataProvider {
   name: string;
@@ -236,4 +236,26 @@ export interface DataProvider {
   requires_paid_key: boolean;
   schemas: string[];
   hint: string;
+}
+
+export interface CatalogDataset {
+  id: string;
+  provider: string;
+  symbol: string;
+  schema: string;
+  granularity: string | null;
+  partition_key: string;
+  start_ts: string | null;
+  end_ts: string | null;
+  row_count: number;
+  s3_key: string;
+  fetched_at: string;
+}
+
+export interface CatalogPreview {
+  dataset: CatalogDataset;
+  columns: string[];
+  rows: (string | number | null)[][];
+  total_rows: number;
+  size_bytes: number;
 }

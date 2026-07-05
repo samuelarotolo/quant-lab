@@ -91,6 +91,31 @@ def ohlcv(
     return df.set_index("ts").sort_index()
 
 
+def trades(
+    symbol: str,
+    start: str | datetime,
+    end: str | datetime | None = None,
+    provider: str | None = None,
+) -> pd.DataFrame:
+    """Tick-level trades (price, size, side) indexed by UTC timestamp.
+    Requires a tick provider (Databento for CME futures). Ranges are cached
+    per day — keep them short; a single liquid day is millions of rows."""
+    table = query(symbol, "trades", start=start, end=end, provider=provider)
+    return table.to_pandas().set_index("ts").sort_index()
+
+
+def book_l1(
+    symbol: str,
+    start: str | datetime,
+    end: str | datetime | None = None,
+    provider: str | None = None,
+) -> pd.DataFrame:
+    """Top-of-book quotes (bid_px, bid_sz, ask_px, ask_sz) indexed by UTC
+    timestamp (MBP-1). Same provider/caching caveats as trades()."""
+    table = query(symbol, "book_l1", start=start, end=end, provider=provider)
+    return table.to_pandas().set_index("ts").sort_index()
+
+
 def fred(
     series_id: str,
     start: str | datetime = "2000-01-01",
