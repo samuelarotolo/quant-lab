@@ -52,6 +52,7 @@ services:
       DATABENTO_API_KEY: ${DATABENTO_API_KEY:-}
       POLYGON_API_KEY: ${POLYGON_API_KEY:-}
       VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+      TRADINGVIEW_MCP_URL: ${TRADINGVIEW_MCP_URL:-}
       EDGAR_USER_AGENT: ${EDGAR_USER_AGENT:-quant-lab personal research your-email@example.com}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

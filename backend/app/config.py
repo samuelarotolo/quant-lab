@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     voyage_model: str = "voyage-3.5"
     embedding_dims: int = 1024
 
+    # TradingView MCP bridge (optional). When set, the agent gains live
+    # TradingView tools (real Pine compilation, strategy results, quotes).
+    # Local dev: http://host.docker.internal:8974/mcp with the bridge running
+    # on the host (`make tv-bridge`).
+    tradingview_mcp_url: str = ""
+    tradingview_mcp_timeout_s: int = 120
+
     # VFS
     reingest_max_file_bytes: int = 50 * 1024 * 1024
     reingest_denylist: tuple[str, ...] = ("__pycache__", ".ipynb_checkpoints", ".git")

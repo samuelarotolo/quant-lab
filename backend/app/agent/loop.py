@@ -16,6 +16,7 @@ from anthropic import AsyncAnthropic
 from sqlalchemy import func, select
 
 from app.agent.registry import ToolContext, ToolError, anthropic_tools, get_tool, load_tools
+from app.agent.tools.tradingview import ensure_tradingview_tools
 from app.config import settings
 from app.db.models import AgentMessage, AgentSession, ExecutionRun, ToolCall, utcnow
 from app.db.session import SessionLocal
@@ -331,6 +332,7 @@ async def run_agent_turn(session_id: uuid.UUID, project_id: uuid.UUID) -> None:
         await bus.publish(channel, type_, payload, session_id=session_id)
 
     load_tools()
+    await ensure_tradingview_tools()
     tools = anthropic_tools()
     turn_usage: dict = {}
     final_status = "idle"

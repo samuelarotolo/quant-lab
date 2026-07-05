@@ -20,6 +20,7 @@ dependencies = [
     "yfinance>=0.2.40",
     "tenacity>=9.0",
     "pgvector>=0.3",
+    "mcp>=1.9",
     "python-multipart>=0.0.9",
 ]
 

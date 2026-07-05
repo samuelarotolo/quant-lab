@@ -1,4 +1,4 @@
-.PHONY: up down logs migrate makemigration sandbox-image gen-api-types psql test seed-pine
+.PHONY: up down logs migrate makemigration sandbox-image gen-api-types psql test seed-pine tv-bridge
 
 up: sandbox-image
 	docker compose up -d --build
@@ -25,6 +25,11 @@ gen-api-types:
 
 seed-pine:
 	docker compose exec backend python -m app.scripts.seed_pine_examples
+
+# TradingView MCP bridge — runs on the HOST (drives TradingView Desktop).
+# Set TRADINGVIEW_MCP_URL=http://host.docker.internal:8974/mcp in .env.
+tv-bridge:
+	node $(HOME)/tradingview-mcp/src/server-http.js
 
 psql:
 	docker compose exec postgres psql -U quantlab quantlab

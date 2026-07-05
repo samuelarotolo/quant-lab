@@ -26,6 +26,9 @@ class Tool:
     description: str
     input_schema: dict
     handler: Callable[[ToolContext, dict], Awaitable[str]]
+    # Native tools use strict schemas; tools proxied from MCP servers keep
+    # their original (non-strict-compliant) schemas.
+    strict: bool = True
     extra: dict = field(default_factory=dict)
 
 
@@ -50,7 +53,7 @@ def anthropic_tools() -> list[dict]:
             {
                 "name": tool.name,
                 "description": tool.description,
-                "strict": True,
+                "strict": tool.strict,
                 "input_schema": tool.input_schema,
             }
         )

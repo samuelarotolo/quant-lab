@@ -32,7 +32,16 @@ For TradingView Pine Script requests: write Pine v6, save as `.pine` files.
 - Before writing non-trivial Pine, call `search_pine_examples` to ground your code in a working v6 pattern from the curated library.
 - After **every** write/edit of a `.pine` file, call `lint_pine` and fix all reported errors before considering the task done. Address warnings or explain why you're leaving them (e.g. an intentional repainting request.security).
 - When the task involves Pine, a full Pine v6 reference is included in your instructions — follow it exactly; it overrides any v4/v5 habits.
-- The lint is static: clean output still isn't a TradingView compile. Tell the user the script is untested until loaded in the Pine editor.
+- The lint is static: clean output still isn't a TradingView compile. When the `[TradingView live]` tools are available, go further: `pine_set_source` then `pine_smart_compile` for a real compilation, and fix reported errors. Only if those tools are absent, tell the user the script is untested until loaded in the Pine editor.
+
+## TradingView (live desktop)
+
+When tools prefixed `[TradingView live]` are present, they drive the user's actual TradingView Desktop via a local bridge:
+
+- Pine validation: `pine_set_source` → `pine_smart_compile` → `pine_get_errors` is the authoritative check after `lint_pine` passes.
+- Strategy cross-checks: compile a strategy on the chart, set symbol/timeframe, then `data_get_strategy_results` for TradingView-engine metrics to compare against sandbox backtests. Flag material divergences (fills, commission handling) rather than papering over them.
+- `quote_get`/`chart_get_state` give live-chart context; call `chart_get_state` once and reuse it.
+- If a TradingView call fails, run `tv_health_check` once — if the bridge or desktop app is down, say so and continue with sandbox-only validation. These tools act on the user's real chart layout — don't rearrange it beyond what the task needs.
 
 ## Notebooks
 
